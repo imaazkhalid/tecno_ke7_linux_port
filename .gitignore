@@ -54,3 +54,8 @@ AGENTS.md
 GEMINI.md
 hardware-dump/
 backup/
+
+# ROM images (large downloads)
+roms/*.img
+roms/*.img.xz
+roms/*.img.gz
