@@ -506,6 +506,12 @@ state without userdata**.
 - All ROM downloads go on the external drive in `roms/` (never /tmp or system disk).
 
 ### Scripts added
+- `tools/watch-download.sh <url> <dest> <expected-size> [sha256]` — resilient
+  downloader watcher for unreliable internet: `curl -C -` resume, stall detection
+  (`--speed-time 45 --speed-limit 2000`, 900 s per-attempt timeout), single-watcher
+  `flock`, logs attempts to `<dest>.log`, notifies on success, and **only** exits 0
+  after size + `xz -t` CRC64 (and SHA-256 if supplied) pass; corrupt/oversized
+  downloads are deleted and restarted from scratch.
 - `tools/flash-gsi-ke7.sh <gsi.img>` — fastbootd GSI flash + vbmeta flags + `-w`.
 - `tools/restore-android-after-gsi.sh` — fastbootd restore of `super` (from
   `super.img.zst` decompressed on external drive) + boot/recovery/dtbo/vbmeta×3

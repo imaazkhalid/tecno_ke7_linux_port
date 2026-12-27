@@ -59,3 +59,4 @@ backup/
 roms/*.img
 roms/*.img.xz
 roms/*.img.gz
+roms/*.lock
