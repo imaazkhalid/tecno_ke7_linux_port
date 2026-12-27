@@ -512,6 +512,11 @@ state without userdata**.
   `flock`, logs attempts to `<dest>.log`, notifies on success, and **only** exits 0
   after size + `xz -t` CRC64 (and SHA-256 if supplied) pass; corrupt/oversized
   downloads are deleted and restarted from scratch.
+- `tools/watch-kernel-fetch.sh` — retries `git sparse-checkout disable` on
+  `downstream-src` (partial clone / promisor remote; full checkout fetches
+  missing blobs and fails with `early EOF` on flaky links). Sets
+  `http.lowSpeedLimit=2000`, `http.lowSpeedTime=30`, logs to `roms/kernel-fetch.log`,
+  verifies `arch/arm64/configs/vendor/mt6768_defconfig` + empty sparse list.
 - `tools/flash-gsi-ke7.sh <gsi.img>` — fastbootd GSI flash + vbmeta flags + `-w`.
 - `tools/restore-android-after-gsi.sh` — fastbootd restore of `super` (from
   `super.img.zst` decompressed on external drive) + boot/recovery/dtbo/vbmeta×3
