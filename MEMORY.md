@@ -459,3 +459,62 @@ Notes:
 - `tran_freeze_cloud_support` was temporarily set to 0 while testing and restored to 1;
   the watchdog does not depend on it.
 - microG must stay installed — it provides the Google APIs that Morphe YouTube calls.
+
+## 13. Custom ROM direction: Pixel-like UI (2026-12-27)
+
+**Goal:** Pixel Experience-style UI/experience on KE7 (Pixel Experience project itself was
+discontinued 2024-04; PixelOS / DerpFest / Evolution X are the maintained equivalents).
+User explicitly accepts LineageOS as a near-stock stepping stone, and wants a custom
+kernel if needed. User does NOT need any userdata preserved (wants personal data gone);
+top priority is **no hardbrick and a guaranteed restore to the current rooted Android 10
+state without userdata**.
+
+### Key facts established
+- Device: Android 10 `KE7-H693HJKM-Q-GL-220729V478`, kernel **4.14.141+**, Treble
+  enabled, VNDK 29, A-only with dynamic partitions (`super` 5.24 GB), bootloader
+  unlocked (`orange`), Magisk 31.1 root (`su -c id` = uid=0).
+- `adb reboot bootloader` → **LK fastboot** works (`is-userspace: no`, `unlocked: yes`);
+  `fastboot reboot fastboot` → **fastbootd** works (`is-userspace: yes`,
+  `max-download-size: 0x10000000` = 256 MB). Unlike `fastboot boot`, fastbootd
+  partition flashing is available.
+- `super` logical layout: `system` 0x5E3F1000 (1.58 GB), `product` 0xB24FC000
+  (2.99 GB), `vendor` 0x1F717000 (0.52 GB). Deleting `system` + `product` frees
+  ~4.57 GB — enough for a ~4.1 GB `arm64_bgN` GSI.
+- **TrebleDroid wiki for this exact phone** (tested, all hardware working incl. camera,
+  Wi-Fi, SIM/VoLTE, fingerprint, BT): `github.com/TrebleDroid/treble_experimentations/wiki/Tecno-Spark-6`.
+  Method: disable vbmeta verification, delete `system`+`product` logical partitions,
+  flash GSI to `system`, `fastboot -w`, reboot. Recommended: **DerpFest 14 QPR1 Feb
+  patch** (`KoysX/treble_DerpFest_GSI` `v2024.02.12`, `arm64_bgN`).
+  VoLTE fix: Phh Treble Settings → Misc → Install IMS APK for MediaTek Q Vendor.
+  Warning on wiki: after Android 14 GSI, going back to older Android/stock may need
+  a full partition restore — our BROM backups cover that.
+- PixelOS 14 QPR2 release notes warn "Kernel 4.14 is particularly problematic";
+  DerpFest 14 QPR1 Feb is the build actually verified on KE7.
+- `transsion-mt6768-devs` GitHub org has `android_device_tecno_ke7` (lineage-20,
+  README only), `android_vendor_tecno_ke7` (empty), and `tecno_tecno-ke7_dump`
+  (813 MB stock system/vendor dump + `proprietary-files.txt` + `all_files.txt` +
+  `board-info.txt`) — useful for Stage 2 device/vendor tree generation.
+- `downstream-src/` is a **git sparse-checkout** of the 4.19.325 MTK kernel
+  (83,093 tracked files; `build.config.mtk.aarch64.tiramisu` = Android 13,
+  `arch/arm64/configs/vendor/mt6768_defconfig`, `CONFIG_ARCH_MTK_PROJECT="ke7_h693"`).
+  `git sparse-checkout disable` in that repo materializes the full kernel for a
+  custom kernel build (Stage 3). Working tree currently only has connectivity/sound
+  driver subsets from the Linux port.
+- Pre-GSI snapshot: `backup/pre-gsi-20261227-20261227-111410/` (17 partitions,
+  SHA-256 manifest). All `backup/android-all-20261031-1945/MANIFEST.sha256` and
+  `backup/android-full-20261031-132104/MANIFEST.sha256` verified OK.
+- All ROM downloads go on the external drive in `roms/` (never /tmp or system disk).
+
+### Scripts added
+- `tools/flash-gsi-ke7.sh <gsi.img>` — fastbootd GSI flash + vbmeta flags + `-w`.
+- `tools/restore-android-after-gsi.sh` — fastbootd restore of `super` (from
+  `super.img.zst` decompressed on external drive) + boot/recovery/dtbo/vbmeta×3
+  + `-w`. Never touches NVRAM/calibration/preloader/LK.
+
+### Stage plan
+1. **Stage 1 (in progress):** flash DerpFest 14 QPR1 `arm64_bgN` GSI, verify hardware,
+   restore Magisk + microG keepalive if desired.
+2. **Stage 2:** build device-specific LineageOS 20 / DerpFest 14 / PixelOS ROM for KE7
+   from source using stock dumps + generated device/vendor trees, with Pixel UI
+   (launcher, wallpapers, fonts, bootanimation, GApps).
+3. **Stage 3:** custom kernel from `downstream-src` (4.19.325), replacing stock 4.14.141.
