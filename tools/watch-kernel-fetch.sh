@@ -14,16 +14,16 @@ LOCK="$REPO/roms/kernel-fetch.lock"
 MARKER="arch/arm64/configs/vendor/mt6768_defconfig"
 
 exec 9>"$LOCK"
-if ! flock -n 9; then
-  echo "$(date -Is) another kernel fetch watcher is running" >> "$LOG"
-  exit 1
-fi
+# Wait for any in-flight fetch to release the lock instead of failing immediately
+flock 9
 
 say() { printf '%s %s\n' "$(date -Is)" "$*" | tee -a "$LOG"; }
 
 cd "$K"
-git config http.lowSpeedLimit 2000
-git config http.lowSpeedTime 30
+# Allow long slow-but-alive transfers so a large promisor pack can complete;
+# git only aborts if <1 KB/s for 180 s (or connection drops).
+git config http.lowSpeedLimit 1000
+git config http.lowSpeedTime 180
 
 ATTEMPT=0
 while true; do

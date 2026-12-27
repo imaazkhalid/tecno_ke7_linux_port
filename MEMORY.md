@@ -498,8 +498,10 @@ state without userdata**.
   (83,093 tracked files; `build.config.mtk.aarch64.tiramisu` = Android 13,
   `arch/arm64/configs/vendor/mt6768_defconfig`, `CONFIG_ARCH_MTK_PROJECT="ke7_h693"`).
   `git sparse-checkout disable` in that repo materializes the full kernel for a
-  custom kernel build (Stage 3). Working tree currently only has connectivity/sound
-  driver subsets from the Linux port.
+  custom kernel build (Stage 3). **Completed 2026-12-27 12:53:** full 1.8 GB tree
+  (83,093 files) materialized from promisor remote
+  `github.com/LineageOS/android_kernel_xiaomi_mt6768`; verified
+  `arch/arm64/configs/vendor/mt6768_defconfig` present, worktree no longer sparse.
 - Pre-GSI snapshot: `backup/pre-gsi-20261227-20261227-111410/` (17 partitions,
   SHA-256 manifest). All `backup/android-all-20261031-1945/MANIFEST.sha256` and
   `backup/android-full-20261031-132104/MANIFEST.sha256` verified OK.
