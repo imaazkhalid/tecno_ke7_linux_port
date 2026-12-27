@@ -8,7 +8,7 @@ One-page operational memory. Detailed narrative lives in `docs/`; this file is t
 An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB IDs,
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
-**Last updated:** 2026-10-31 19:41 — Android restored and verified rooted; Linux port parked (see box below).
+**Last updated:** 2026-12-27 14:35 — Stage 1 DerpFest 14 GSI booting, verified, Magisk root + lockscreen fix; see §14.
 
 
 > **DIRECTION CHANGE (2026-10-31 19:40):** the Linux port is **parked, not abandoned**.
@@ -531,3 +531,53 @@ state without userdata**.
    from source using stock dumps + generated device/vendor trees, with Pixel UI
    (launcher, wallpapers, fonts, bootanimation, GApps).
 3. **Stage 3:** custom kernel from `downstream-src` (4.19.325), replacing stock 4.14.141.
+
+## 14. Stage 1 — DerpFest 14 GSI running on KE7 (2026-12-27)
+
+**Flashed and booting:** DerpFest 14 QPR1 `arm64_bgN` (`google/treble_arm64_bgN/tdgsi_arm64_ab:14/UQ1A.240205.004/1707755156:userdebug/release-keys`)
+on top of stock Android 10 vendor (kernel 4.14.141+). GSI source file and checksums in
+`roms/`; screenshots in `roms/screenshots/`. Setup wizard bypassed via
+`device_provisioned=1` + `user_setup_complete=1`; DerpLauncher (Pixel-style) active.
+
+**Root:** Magisk 31.1 app installed (`roms/Magisk-v31.1.apk`), patched boot
+(`flash_images/boot_magisk31.img`) still on `boot`. Magisk 31.1 removed reactive su
+prompts — pre-grant Shell in Magisk app (Superuser → `+` → Shell). Then
+`adb shell /debug_ramdisk/su -c id` → `uid=0(root)` (context `u:r:magisk:s0`).
+
+**Hardware verified:** Wi-Fi, camera, fingerprint HAL, sensors, audio thread, RIL/modem,
+GPS providers. Still to verify physically: audio playback, fingerprint enrollment, GPS
+fix, Bluetooth scan, SIM calls/data. Bluetooth crash fixed by `persist.sys.bt.unsupported.commands
+182,183` + bt force-stop/restart (reboot persistence not yet tested).
+
+**Lockscreen swipe-up FIXED:** After the GSI data wipe, `settings get global secure_frp_mode`
+was `1`, so `DeviceProvisionedControllerImpl.isFrpActive()` returned true, which set
+`mTouchDisabled=true` on the notification panel (`updateNotificationPanelTouchState()`).
+Upward swipes were rejected by FalsingManager and the panel ignored touches. Fix:
+`settings put global secure_frp_mode 0` (Setting from the FRP partition state on fresh
+data; persistent settings-db write, reboot re-verification pending). After setting it to
+0, `Factory Reset Protection active: false` and both user swipe-up unlock and `input
+swipe` unlock work. FalsingManager was a red herring (it logs normal classifier detail
+at DEBUG).
+
+**Performance:** Animation scales set to 0.5 (window/transition/animator). 15 Google bloat
+packages disabled via `pm disable-user` (reversible): wellbeing, turbo, as, as.oss,
+settings.intelligence, setupwizard, restore, gearhead, pixel.support, gcs, feedback,
+internal.betterbug, cbrsnetworkmonitor, work.clouddpc, gms.location.history. AppOps
+background-ignore on `com.android.vending` and `com.google.android.googlequicksearchbox`.
+Root cause of lag was memory pressure (4 GB RAM, ~40 Google processes) + Play Store
+update storm, not CPU (idle ~90%, 44 °C) and not kernel D-state loadavg. Remaining:
+Google app QSB respawn, Messages RCS/MDD churn, vsync prop
+`debug.sf.disable_backpressure=1` in `/vendor/build.prop:409` (causes 30 fps UI;
+existing `tools/magisk/ke7_vsync_fix` module not yet installed on GSI — note prior stock
+ROM test was reverted as user felt worse; do not assume same result on GSI).
+
+**Wi-Fi NVRAM warning (`NVRAM WARNING: Err = 0x10`):** scan shows bogus BSSID
+`ff:ff:ff:ff:ff:ff`; `/data/nvram` absent, `/mnt/vendor/nvdata/APCFG/APRDEB/WIFI` (2050 B)
+has zeros at offset 0x04 (candidate MAC). `/data/vendor/macwifi` and
+`/data/vendor/nvramwifi` absent after data wipe; `wlan_assistant` looks there.
+Investigation paused; fix should be per-file under `/data/vendor/...` (never write the
+NVRAM/NVDATA partitions). See `/tmp/opencode/wlan_assistant.asm` scratch notes.
+
+**Restore path:** `tools/restore-android-after-gsi.sh` (fastbootd `super` from
+`backup/android-full-20261031-132104/super.img.zst`, boot/recovery/dtbo/vbmeta×3, `-w`).
+BROM backup sets remain intact and verified.

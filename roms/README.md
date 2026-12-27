@@ -14,3 +14,10 @@ is never filled.
     all reported working on this exact model.
   - Flash: `../tools/flash-gsi-ke7.sh <decompressed .img>` from fastbootd.
   - Restore: `../tools/restore-android-after-gsi.sh` from fastbootd.
+  - Status (2026-12-27): **booted and verified** — Wi-Fi, camera, fingerprint HAL,
+    sensors, audio thread, RIL/modem, GPS providers present; Magisk 31.1 root working
+    (`/debug_ramdisk/su`); lockscreen swipe-up fixed (`secure_frp_mode=0`); BT crash
+    worked around (`persist.sys.bt.unsupported.commands=182,183`); 15 Google bloat
+    packages disabled + AppOps restricted; animation scales 0.5×. Open: NVRAM Wi-Fi
+    warning, vsync prop, SIM/VoLTE, Bluetooth scan, audio/fingerprint/GPS physical
+    tests. Details in `../MEMORY.md` §14.
