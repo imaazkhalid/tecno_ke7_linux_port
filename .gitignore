@@ -60,3 +60,11 @@ roms/*.img
 roms/*.img.xz
 roms/*.img.gz
 roms/*.lock
+
+# kernel build outputs / downloaded toolchains (large, reproducible)
+out-4.19/
+out-4.19-clang/
+tools/clang-*/
+
+# unpack_bootimg default extraction dir
+out/

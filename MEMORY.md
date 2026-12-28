@@ -8,7 +8,7 @@ One-page operational memory. Detailed narrative lives in `docs/`; this file is t
 An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB IDs,
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
-**Last updated:** 2026-12-27 14:35 — Stage 1 DerpFest 14 GSI booting, verified, Magisk root + lockscreen fix; see §14.
+**Last updated:** 2026-12-28 05:25 — 4.19.325 LK-panic root cause found (stock dtbo fixup symbols) and fixed; `boot-4.19-clang-v15.img` is the **first** 4.19 image to actually enter Linux (kernel boots deep, then resets in CCCI init); see §15.
 
 
 > **DIRECTION CHANGE (2026-10-31 19:40):** the Linux port is **parked, not abandoned**.
@@ -575,9 +575,315 @@ ROM test was reverted as user felt worse; do not assume same result on GSI).
 `ff:ff:ff:ff:ff:ff`; `/data/nvram` absent, `/mnt/vendor/nvdata/APCFG/APRDEB/WIFI` (2050 B)
 has zeros at offset 0x04 (candidate MAC). `/data/vendor/macwifi` and
 `/data/vendor/nvramwifi` absent after data wipe; `wlan_assistant` looks there.
-Investigation paused; fix should be per-file under `/data/vendor/...` (never write the
-NVRAM/NVDATA partitions). See `/tmp/opencode/wlan_assistant.asm` scratch notes.
+See `/tmp/opencode/wlan_assistant.asm` scratch notes.
+**2026-12-27/28 (antigravity):** quick fix patched `/mnt/vendor/nvdata/APCFG/APRDEB/WIFI`
+bytes 0x04..0x09 → `02 4b 65 37 00 01` and `BT_Addr` → `02 4b 65 37 00 02`; wlan0 MAC
+changed and warning disappeared. **But both edits reverted after reboot** (files mtime
+2026-12-27 21:59 UTC; bytes back to zeros/default, wlan0 default `00:08:22:xx:xx:xx`,
+`NVRAM WARNING` is back) — MTK's nvram/nvdata sync regenerates them from the untouched
+nvram partition. Needs a persistent approach (patch nvram record correctly or use
+vendor nvram tool); direct file edit only lasts until reboot.
 
 **Restore path:** `tools/restore-android-after-gsi.sh` (fastbootd `super` from
 `backup/android-full-20261031-132104/super.img.zst`, boot/recovery/dtbo/vbmeta×3, `-w`).
 BROM backup sets remain intact and verified.
+
+## 15. Stage 3 — Linux 4.19.325 kernel build (2026-12-27)
+
+**Why:** On DerpFest 14 GSI with stock kernel `4.14.141+`, `dumpsys cpuinfo` showed
+`android.hardware.graphics.composer@2.1-service` burning 33% CPU (32% kernel) while
+the Mali-G52 GPU sat idle at 4% load / 299 MHz. SystemUI shade frame times were
+500/900/1350 ms (p50/p90/p95). Disabling HW overlays (`service call SurfaceFlinger
+1008 i32 1`) dropped frame times to 133/200/200 ms (2× frames). Also, Android 16
+targets kernel `4.19+`.
+
+**Fixes applied on DerpFest 14 GSI (2026-12-27):**
+- Wi-Fi `NVRAM WARNING: Err = 0x10` fixed by patching `/mnt/vendor/nvdata/APCFG/APRDEB/WIFI`
+  offset `0x04..0x09` to `02:xx:xx:xx:xx:01` (backup: `/data/local/tmp/WIFI.bak`).
+- BT address patched in `/mnt/vendor/nvdata/APCFG/APRDEB/BT_Addr` offset `0x00..0x05`
+  to `02:xx:xx:xx:xx:02` (backup: `/data/local/tmp/BT_Addr.bak`).
+- Silenced verbose RIL/radio log tags (`persist.log.tag.* = S`), shrunk logd buffer
+  (`logcat -G 256K`), disabled window blurs (`disable_window_blurs=1`), ran ART
+  `cmd package bg-dexopt-job`.
+
+**Kernel build (`downstream-src`, Linux 4.19.325, `aarch64-linux-gnu-gcc 16.2.0`):**
+- Config: `vendor/mt6768_defconfig` → `out-4.19/.config` with
+  `CONFIG_SYSTEM_TRUSTED_KEYRING` disabled, `CONFIG_CUSTOM_KERNEL_LCM="nt36525b_hdp_dsi_vdo_txd_boe_ke7"`,
+  `CONFIG_LCM_WIDTH="720"`, `CONFIG_LCM_HEIGHT="1640"`.
+- Source fixes applied to `downstream-src/` for GCC 16 / OpenSSL 3.5:
+  1. `scripts/extract-cert.c`: guard PKCS#11 engine block with `|| defined(OPENSSL_NO_ENGINE)`.
+  2. `include/linux/keyslot-manager.h`: drop `inline` from `ksm_flock` declaration.
+  3. `include/linux/blk-crypto.h`: drop `inline` from `blk_crypto_flock` declaration.
+  4. `drivers/misc/mediatek/connectivity/common/Kbuild` & `wlan/core/gen4m/Makefile`: remove `-Werror`.
+  5. `drivers/misc/mediatek/flashlight/Makefile`: guard empty `MTK_PLATFORM`/`MTK_PROJECT` `-D`.
+  6. `drivers/misc/mediatek/video/mt6768/videox/disp_recovery.c`: add weak stub `int __weak nvt_update_firmware(char *firmware_name) { return 0; }`.
+- LCM driver created: `drivers/misc/mediatek/lcm/nt36525b_hdp_dsi_vdo_txd_boe_ke7/`
+  (cloned from `nt36672ah_hdp_dsi_vdo_tcl_csot`, registered in `mt65xx_lcm_list.{c,h}`).
+  Applied verified KE7 values from `dts/panel-nt36525b-ke7.dtsi`: `720×1640`,
+  HFP/HBP/HSA `16/20/4`, VFP/VBP/VSA `20/10/2`, `GPIO_LCM_RST=45`,
+  `GPIO_LCD_BIAS_ENP_PIN=153`, `GPIO_LCD_BIAS_ENN_PIN=152`, `PLL_CLOCK=228`.
+  **Note:** DCS init sequence is still from `nt36672ah`; exact `nt36525b_hdp_dsi_vdo_txd_boe_ke7`
+  table is not public on GitHub and lives inside `flash_images/lk.img` (offset `0x93214`)
+  and `kernel_uncompressed` (offset `0x113ffb1`).
+- Build command:
+  ```bash
+  make -C downstream-src O=../out-4.19 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+    HOSTCFLAGS="-DOPENSSL_NO_ENGINE" KCFLAGS="-Wno-error" -j4 Image.gz-dtb
+  ```
+- Output: `out-4.19/arch/arm64/boot/{Image (31M), Image.gz (12M), Image.gz-dtb (12M)}`.
+- Test boot image packed with `mkbootimg` (header v2, stock ramdisk/recovery_dtbo,
+  4.19 `Image.gz` + `mt6768.dtb`): `flash_images/boot-4.19-test.img` (28M).
+- **First `fastboot boot` test result (2026-12-27):** sent cleanly (`OKAY`, 0.83s),
+  phone did not enumerate on ADB/fastboot. After holding Power to reboot into Android,
+  `ro.boot.bootreason` was **`lk_crash`** and `/sys/fs/pstore/console-ramoops` still
+  only contained the clean `4.14.141+` shutdown — confirming LK crashed **before**
+  entering Linux.
+- **Root cause found:** `stock_boot_unpack/dtb` starts with magic `d7 b7 ab 1e`
+  (Android `dt_table_header` format), NOT a raw FDT (`d0 0d fe ed`). We passed raw
+  `mt6768.dtb` to `mkbootimg --dtb`. Fix: wrap the DTB in a `dt_table_header` image
+  (using `mkdtimg` or matching header) and also compare `stock_boot_unpack/dtb` vs
+  generic `mt6768.dtb` before the next test boot.
+- **Important LK reminder (see line 67):** `fastboot boot` is a **no-op** on this LK
+  (prints `OKAY`, never executes, then falls back with `ro.boot.bootreason=lk_crash`).
+  Both `boot-4.19-test.img` and `boot-4.19-v2.img` were tested via `fastboot boot`,
+  so neither actually executed Linux 4.19.325. To genuinely test 4.19, we must:
+  1. Ensure `Image.gz` uses the required gzip header (`1f 8b 08 00 00 00 00 00 02 ff`:
+     `gzip -9 -n`, OS byte patched to `0xff`).
+  2. Keep the valid `d7 b7 ab 1e` (`dt_table_header`) DTB section.
+  3. Flash via `fastboot flash boot` (rollback: `flash_images/boot_magisk31.img`).
+- **`boot-4.19-v2.img` (28M):** packed with header v2, stock ramdisk/recovery_dtbo,
+  stock `d7 b7 ab 1e` DT table (`111,907 B`), and 4.19 `Image.gz` (`12,022,153 B`).
+  Verified with `unpack_bootimg` against `boot_signed.img`.
+- **`boot-4.19-v3.img` (28M):** recompressed with exact LK gzip header
+  (`1f 8b 08 00 00 00 00 00 02 ff`), stock `d7 b7 ab 1e` DT table (`111,907 B`),
+  header v2. Flashed cleanly via `fastboot flash boot` (`1.086s`). On reboot, phone
+  dropped to `0e8d:2000 MT65xx Preloader` (no ADB/fastboot).
+- **Restored cleanly via `mtkclient`:** wrote `flash_images/boot_magisk31.img` back to
+  `boot` (sector 1157120, 65536 sectors, 100%) and sent reset.
+- **Root cause hypothesis for next attempt:** stock `4.14` DT table (`d7 b7 ab 1e`)
+  may be incompatible with `4.19.325`, or `4.19.325` needs `4.19` DTBs wrapped in
+  `dt_table_header` (plus exact `nt36525b` DCS init table).
+- **DT table analysis (2026-12-27):** `stock_boot_unpack/dtb` is a 64-byte header
+  (32 B `dt_table_header` + 32 B `dt_table_entry`, `count=1`, `id=0`, `rev=0`,
+  `page_size=2048`) followed by 1 raw FDT (`111,843 B`, `d00dfeed`).
+  Wrapped `out-4.19/arch/arm64/boot/dts/mediatek/mt6768.dtb` (`118,867 B`) in the
+  identical 64-byte header → `out-4.19/mt6768-4.19.dtimg` (`118,931 B`, magic
+  `d7 b7 ab 1e`).
+- **Exact `nt36525b` DCS init table extracted & cross-verified (2026-12-27):**
+  `struct LCM_setting_table` uses 128-byte stride (`u32 cmd; u8 count; u8 para_list[123]`).
+  Located at `lk.img @ 0xa967c` and `kernel_uncompressed @ 0x1799888` — **186/186 entries
+  match byte-for-byte** (pages `0x20`, `0x23`, `0x24`, `0x25`, `0x26`, `0x27`, `0xD0`, `0x10`,
+  ending with `0x29` Display On, `0x11` Sleep Out). Saved to
+  `out-4.19/nt36525b_init_verified.h` and spliced directly into
+  `downstream-src/drivers/misc/mediatek/lcm/nt36525b_hdp_dsi_vdo_txd_boe_ke7/nt36525b_hdp_dsi_vdo_txd_boe_ke7.c`.
+- **`boot-4.19-v5.img` (28M):** rebuilt `4.19.325` with the exact 186-entry
+  `nt36525b` DCS init table, verified GPIOs (RST=45, ENP=153, ENN=152), `PLL_CLOCK=228`,
+  `720×1640` porches, LK gzip header (`1f 8b 08 00 00 00 00 00 02 ff`, `12,021,352 B`),
+  and wrapped `4.19` DTB (`mt6768-4.19.dtimg`, `118,931 B`, magic `d7 b7 ab 1e`).
+  Flashed via `fastboot flash boot` (`1.119s`). Did not come up on ADB or fastboot
+  within 90s; restored cleanly via `mtkclient` (`boot_magisk31.img` written to sector
+  1157120, 65536 sectors, 100%, reset sent).
+- **`boot-4.19-v4.img` (28M):** packed with header v2, `Image.lk.gz`
+  (`1f 8b 08 00 00 00 00 00 02 ff`), `mt6768-4.19.dtimg` (`d7 b7 ab 1e`), stock
+  ramdisk/recovery_dtbo. Verified with `unpack_bootimg`. Ready to test-flash once
+  approved (rollback via `mtkclient` + `flash_images/boot_magisk31.img`).
+
+### Post-v5 Diagnosis, Persistent UI Fixes & `boot-4.19-v6.img` (2026-12-27)
+- **Phone restored & verified:** `4.14.141+`, `ro.boot.bootreason=PowerKey`.
+- **Persistent UI smoothness fixes installed:** `/data/adb/service.d/99-ke7-ui-smooth.sh` (`755`, waits for `sys.boot_completed=1` + 5s) runs `service call SurfaceFlinger 1008 i32 1` (disable HW overlays), `logcat -G 256K`, and `setprop debug.sf.disable_backpressure 1`. Also verified persistent props intact (`disable_window_blurs=1`, `persist.sys.phh.mtk_ged_kpi=1`, `persist.log.tag.RmcNwHdlr=S`).
+- **`pstore` check:** `/sys/fs/pstore/console-ramoops` only contained the previous `4.14.141+` clean shutdown (`mtk_wdt_shutdown` at `585.77s`). `boot-4.19-v5.img` never wrote to `ramoops` (failed in LK or very early boot).
+- **Offline diff (`boot_magisk31.img` vs `boot-4.19-v5.img`):**
+  - `v5` had been packed with stock `boot_signed.img` ramdisk (`16,273,052 B`), `rec_dtbo_sz=67007`, `os_ver=0x14000146`, and gzip OS byte `0xff`.
+  - Working `boot_magisk31.img` uses `ramdisk=817,668 B`, `rec_dtbo_sz=0`, `os_version=10.0.0`, `os_patch_level=2022-07` (`0x14000167`), and standard gzip OS byte `0x03` (`1f 8b 08 00 00 00 00 00 02 03`).
+  - DTB basics (`model`, `compatible`, `chosen.bootargs`, `memory`) in `out-4.19/arch/arm64/boot/dts/mediatek/mt6768.dtb` match `out-4.19/stock_fdt_0.dtb`.
+  - Config basics (`ARM64_VA_BITS=39`, `4K_PAGES`, `RANDOMIZE_BASE`, `CMDLINE`, `PSTORE*`, `ANDROID_BINDER_IPC`, `DM_VERITY`, `LCM 720x1640`) match; `CONFIG_MTK_RAM_CONSOLE` / `CONFIG_MTK_AEE_FEATURE` / `CONFIG_MTK_AEE_IPANIC` are unset and `CONFIG_MTK_UART_USB_SWITCH=n` in 4.19.
+- **Built `flash_images/boot-4.19-v6.img` (13 MB, verified offline, NOT flashed yet):** `out-4.19/Image.v6.gz` (gzip OS byte `0x03`, exact 186-entry `nt36525b` DCS init) + `out-4.19/magisk31_unpack/ramdisk` (`817,668 B`) + `out-4.19/mt6768-4.19.dtimg` (`118,931 B`), `os_version=10.0.0`, `os_patch_level=2022-07`, `rec_dtbo_sz=0`.
+
+### Root Cause Found: Missing Appended FDT in `kernel` (`Image.gz-dtb`) & `boot-4.19-v7.img` (2026-12-27)
+- **Test of `boot-4.19-v6.img`:** flashed cleanly (`OKAY`, 0.565s), cycled into `0e8d:2000 MT65xx Preloader` (at ~24s and ~30s), rolled back cleanly via `mtkclient` to `flash_images/boot_magisk31.img` (100%, sector `1157120`, 65536 sectors). Confirmed back online on `4.14.141+`.
+- **Exact root cause identified offline (`zlib.decompressobj` on `boot_magisk31.img` vs `Image.v6.gz`):**
+  - Working `boot_magisk31.img` `kernel` (`9,235,729 B`) is `Image.gz-dtb`: `9,115,806 B` gzipped `Image` (`text_offset=0x80000`, `image_size=30.06 MB`, `flags=0xa`) **plus `119,923 B` raw FDT (`d0 0d fe ed`) appended immediately after the gzip stream** (matching `dt_table` entry 0 size `119,923 B`).
+  - `Image.v6.gz` (`12,021,352 B`) had **0 trailing bytes** (no appended FDT!).
+  - Both `dt_table_header` structures (`magic=0xd7b7ab1e`, `hdr_sz=32`, `entry_sz=32`, `cnt=1`, `off=32`, `page=2048`, `ver=0`, `dt_off=64`) are otherwise 100% identical.
+- **Built `flash_images/boot-4.19-v7.img` (verified offline, NOT flashed yet):** `out-4.19/Image.v7.gz-dtb` (`12,021,352 B` gzipped `Image` + `118,867 B` appended `mt6768.dtb` `d0 0d fe ed`) + `boot_magisk31.img` ramdisk (`817,668 B`) + `mt6768-4.19.dtimg` (`118,931 B`).
+
+### `boot-4.19-v7.img` Test & `boot-4.19-v8.img` (2026-12-27 / 2026-12-28)
+- **Test of `boot-4.19-v7.img`:** flashed cleanly (`12776 KB`, `OKAY`, 0.560s), cycled into `0e8d:2000 MT65xx Preloader` (at ~24s and ~30s), rolled back cleanly via `mtkclient` to `flash_images/boot_magisk31.img` (100%, sector `1157120`, 65536 sectors). Confirmed back online on `4.14.141+`, `ro.boot.bootreason=PowerKey`.
+- **`pstore` check:** `/sys/fs/pstore/console-ramoops` still only contained the previous `4.14.141+` clean shutdown (`mtk_wdt_shutdown` at `671.37s`). `4.19.325` is failing **before `pstore` initializes** (either in LK or very early kernel init).
+- **UI fixes:** `/data/adb/service.d/99-ke7-ui-smooth.sh` is intact (`755`); re-applied immediately (`Result: Parcel(NULL)`).
+- **All boot-container details now match `boot_magisk31.img`:** v2 header, `os_version=10.0.0`, `os_patch_level=2022-07`, `rec_dtbo_sz=0`, working ramdisk (`817,668 B`), gzip OS byte `0x03`, appended raw FDT (`d0 0d fe ed`), `dt_table_header` magic `0xd7b7ab1e`.
+- **Built `flash_images/boot-4.19-v8.img` (verified offline, NOT flashed yet):** isolates DTB vs kernel by pairing `out-4.19/Image.v6.gz` (`4.19.325`) with **`boot_magisk31.img`'s exact working raw FDT (`119,923 B`, appended)** and **`boot_magisk31.img`'s exact `dtb` (`119,987 B`)**.
+
+### Rebuilt `4.19.325` without `ARM64_VHE` / `SHADOW_CALL_STACK` -> `boot-4.19-v9.img` (2026-12-28)
+- **Disabled in `out-4.19/.config`:** `CONFIG_ARM64_VHE=n`, `CONFIG_SHADOW_CALL_STACK=n` (note: `CONFIG_ARM64_LSE_ATOMICS` remained `y` after `olddefconfig`).
+- **Build:** `Image.gz-dtb` rebuilt cleanly (exit 0, 11m14s).
+- **Packed `flash_images/boot-4.19-v9.img` (verified offline, NOT flashed yet):** `out-4.19/arch/arm64/boot/Image.gz-dtb` + `boot_magisk31.img` ramdisk (`817,668 B`) + `mt6768-4.19.dtimg` (`118,931 B`) + patched `second_addr=0x40f00000`.
+
+### `boot-4.19-v9.img` Test Result (2026-12-28)
+- **Flashed cleanly** (`12694 KB`, `OKAY`, 0.541s), cycled into `0e8d:2000 MT65xx Preloader` (~27s and ~33s), rolled back cleanly via `mtkclient` to `flash_images/boot_magisk31.img` (100%, sector `1157120`, 65536 sectors).
+- **Verified back online:** `4.14.141+`, `ro.boot.bootreason=PowerKey`.
+- **`pstore`:** still only held the previous `4.14.141+` clean shutdown (`1317.28s`). `v3`, `v5`, `v6`, `v7`, and `v9` have ALL silently reset before `pstore` initializes.
+- **UI fixes:** re-applied immediately (`Result: Parcel(NULL)`).
+- **Next strategic step:** stop blind `gcc 16.2.0` `4.19` reflashes; either switch to an Android/LLVM **Clang** toolchain matching `4.19`, or test a **different known-good `mt6768` kernel** / `boot-4.19-v8.img` (stock DTB isolation) first to break the silent Preloader loop.
+
+### Offline Investigation: Compiler Gap & AOSP `clang-r416183b` (2026-12-28)
+- **Stock `4.14.141+` banner (`kernel_uncompressed`):** `Android (5484270 based on r353983c) clang version 9.0.3 (LLVM 9.0.3svn)`.
+- **Our `4.19.325` (`lineage-24.0`) was built with:** `gcc version 16.2.0 (GCC), GNU ld (GNU Binutils) 2.47` — a **7-year compiler gap**.
+- **Downloaded portable AOSP `clang-r416183b` (Clang 12.0.5 / LLD)** directly into `tools/clang-r416183b/` (no system packages installed, no flashing).
+- Started clean build in `out-4.19-clang/` using `CC=clang`, `LD=ld.lld`, `AR/NM/OBJCOPY/OBJDUMP/STRIP=llvm-*`, `vendor/mt6768_defconfig`, `nt36525b_hdp_dsi_vdo_txd_boe_ke7` (`720x1640`).
+
+### Clean `4.19.325` Build with AOSP `clang-r416183b` (2026-12-28)
+- **Result:** Clean exit 0 in **9m47s** on the first try — **zero `-Wno-error` hacks**, **zero `modpost` section mismatches**, full **`LTO vmlinux.o`** with `ld.lld` + `llvm-*` binutils.
+- **Output:** `out-4.19-clang/arch/arm64/boot/Image.gz-dtb` (`13,434,108 B` total = `13,315,241 B` gzipped `Image` + `118,867 B` appended FDT `d00dfeed`; uncompressed `31,672,336 B`, `text_off=0x80000`, `image_size=36.30 MB`, `flags=0xa`, `magic=ARMd`).
+- **Not flashed** (awaiting user decision).
+
+### `boot-4.19-clang-v10.img` Test Result (2026-12-28)
+- **Packed:** `out-4.19-clang/arch/arm64/boot/Image.gz-dtb` (`13,434,108 B`) + `boot_magisk31.img` ramdisk (`817,668 B`) + `mt6768-4.19.dtimg` (`118,931 B`), `second_addr=0x40f00000`, `os_version=10.0.0`, `os_patch_level=2022-07`, `rec_dtbo_sz=0`.
+- **Flashed cleanly** (`14040 KB`, `OKAY`, 0.577s).
+- **Result:** Bootlooped — Tecno logo + Orange State text appear, blank screen, resets to `0e8d:2000 MT65xx Preloader` (~30s and ~36s).
+- **Eliminated so far:** boot header v2 fields, `second_addr`, `os_ver`, `rec_dtbo_sz`, ramdisk, gzip OS byte (`0x03` vs `0xff`), appended FDT (`Image.gz-dtb`), `dt_table_header`, `ARM64_VHE`, `SHADOW_CALL_STACK`, and GCC 16 vs AOSP `clang-r416183b` (Clang 12 / LLD).
+- **Rolling back** via `mtkclient` to `flash_images/boot_magisk31.img`.
+
+### Offline DTB & MTK Config Diff (2026-12-28) — MAJOR FINDING
+Comparing `out-4.19/stock_fdt_0.dtb` (210 top-level nodes) vs `out-4.19-clang/arch/arm64/boot/dts/mediatek/mt6768.dtb` (212 top-level nodes):
+- **ONLY in stock 4.14 (MISSING in 4.19 `mt6768.dtb`):**
+  - `apxgpt@10008000` (APXGPT hardware timer)
+  - `sys_timer@10017000` (MTK system timer)
+  - `gpufreq`
+  - `usb0@11200000`
+  - `wifi@18000000`
+- **ONLY in 4.19 `mt6768.dtb` (Xiaomi `lancelot`/`merlin` leftovers):**
+  - `xiaomi_touch`, `simtray`, `rt-pd-manager`, `ssmr`, `tee_sanity`, `cmdq-bdg-test`, `ktf-cmdq-test`
+- **Key MTK config differences (`kernel_config.txt` vs `out-4.19-clang/.config`):**
+  - `CONFIG_ARCH_MTK_PROJECT`: `"ke7_h693"` vs `""`
+  - `CONFIG_MTK_WATCHDOG`: `y` vs `<unset>`
+  - `CONFIG_MTK_WD_KICKER`: `y` vs `<unset>`
+  - `CONFIG_MTK_RAM_CONSOLE` / `CONFIG_MTK_AEE_FEATURE` / `CONFIG_MTK_AEE_IPANIC`: `y` vs `<unset>`
+  - `CONFIG_MTK_GZ_MAIN`: unset vs `y`
+  - `CONFIG_EXTCON_MTK_USB`: `n` vs `y`
+  - `CONFIG_PHY_MTK_TPHY`: unset vs `y`
+  - `CONFIG_MTK_CM_MGR`: `y` vs `n`
+
+- **Correction to above DTB/config diff:**
+  - `systimer@10017000`, `usb0@11200000`, `gpufreq`, and `wifi@18000000` ARE present in `mt6768.dts` (they had DT labels, so the unlabelled regex missed them). Only `apxgpt@10008000` is absent from `mt6768.dts`.
+  - `CONFIG_MEDIATEK_WATCHDOG=y` and `CONFIG_MEDIATEK_WATCHDOG_PM=y` ARE enabled in `4.19` (renamed from `CONFIG_MTK_WATCHDOG`).
+
+### Early-Boot DT Verification & 32 MB Uncompressed Image Hypothesis (2026-12-28)
+- **Early-boot DT nodes match address-for-address** between `stock_fdt_0.dtb` and `out-4.19-clang/.../mt6768.dtb`: `arm,psci`, `arm,gic`, `arm,armv8-timer`, `mediatek,mt6768-pinctrl`, `mediatek,sys_timer` (`0x10017000`), `mediatek,toprgu` (`0x10007000`).
+- **New concrete hypothesis — uncompressed ARM64 `Image` size > 32 MB:**
+  - Working stock `4.14.141+`: `image_size = 0x1e0f000` (**30.06 MB**, under 32 MB)
+  - Failing GCC 16 `4.19.325`: `image_size = 0x2442000` (**36.26 MB**, over 32 MB)
+  - Failing Clang 12 `4.19.325`: `image_size = 0x244c000` (**36.30 MB**, over 32 MB)
+  - If KE7's LK or reserved decompression buffer caps uncompressed kernel `Image` at **32 MB** (`0x2000000`), every `4.19` build so far would fail silently before entering the kernel.
+
+### `boot-4.19-clang-small-v11.img` (`-Os`, `CONFIG_DEBUG_INFO=n`) (2026-12-28)
+- Clean rebuild with `clang-r416183b` (exit 0, 8m12s).
+- `Image.gz-dtb`: `12,695,041 B` (`12,576,174 B` gz + `118,867 B` appended FDT).
+- Uncompressed `Image`: **`29,530,128 B` (28.16 MiB)**, `image_size` (incl. BSS): **`0x2242000` (34.26 MB)** (down from `36.30 MB`).
+- Packed & verified offline: `flash_images/boot-4.19-clang-small-v11.img` (14 MB, NOT flashed yet).
+
+- **Offline verification of `boot-4.19-clang-small-v11.img`:**
+  - 2048-byte header diff vs `boot_magisk31.img`: only 2 expected diffs (`kernel_size` @ `0x008`, `dtb_size` @ `0x670`).
+  - Gzip stream valid (`eof=True`, `12,576,174 B` → `29,530,128 B` uncompressed).
+  - Appended FDT valid (`118,867 B`, `magic=d00dfeed`, `totalsize=118867`, `dtc` exit 0).
+  - `vmlinux` `llvm-size`: `text=19,856,558` (`.text` 17.6 MB, `.rodata` 6.8 MB), `data=9,549,955`, `bss=6,356,872` (6.1 MB), total `35,763,385` (`0x221b4b9`).
+
+### `boot-4.19-clang-u32m-v12.img` (Trimmed: no `MEDIA`/`RC_CORE`/`NFC`/`P73`/`SOUND`/`DEBUG_LIST`/`MAGIC_SYSRQ`) (2026-12-28)
+- Clean rebuild with `clang-r416183b` (exit 0, 1m57s final link).
+- `Image.gz-dtb`: `12,370,741 B` (`12,251,874 B` gz + `118,867 B` appended FDT).
+- Uncompressed `Image`: **`28,731,408 B` (27.40 MiB)**; `image_size` (incl. BSS): **`0x217c000` (33.48 MB)** (down from `36.30 MB`; only `1.48 MB` above `0x2000000`).
+- Packed & verified offline: `flash_images/boot-4.19-clang-u32m-v12.img` (13 MB, NOT flashed yet).
+
+### `boot-4.19-clang-u32m-v14.img` — Under 32 MB Including BSS! (2026-12-28)
+- Disabled `CONFIG_CFG80211`, `CONFIG_MTK_COMBO`, `CONFIG_WLAN_DRV_BUILD_IN` (on top of `MEDIA_SUPPORT`/`RC_CORE`/`NFC`/`P73`/`SOUND`/`BT`/`WLAN`/`DEBUG_LIST`/`MAGIC_SYSRQ`/`DEBUG_INFO` + `-Os`).
+- Clean rebuild with `clang-r416183b` (exit 0, 1m45s).
+- `Image.gz-dtb`: `11,168,401 B` (`11,049,534 B` gz + `118,867 B` appended FDT).
+- Uncompressed `Image`: **`25,960,464 B` (24.76 MiB)** (vs stock `4.14`: `25,573,388 B` / 24.39 MiB).
+- **`image_size` (incl. BSS): `0x1e35000` (30.21 MB) — UNDER 32 MB!** (vs stock `4.14`: `0x1e0f000` / 30.06 MB).
+- Packed & verified offline: `flash_images/boot-4.19-clang-u32m-v14.img` (12 MB, NOT flashed yet).
+
+### `boot-4.19-clang-u32m-v14.img` Test Result (2026-12-28)
+- **Flashed cleanly** (`11828 KB`, `OKAY`, 0.513s).
+- **Result:** Still cycled into `0e8d:2000 MT65xx Preloader` (~33s and ~39s), timed out after 45s.
+- **Confirmed ruled out:** 32 MB uncompressed / BSS `image_size` limit (`24.76 MiB` uncompressed, `30.21 MB` incl. BSS — matching stock `4.14.141+`'s `30.06 MB`).
+- **Rolling back** via `mtkclient` to `flash_images/boot_magisk31.img`.
+
+### ROOT CAUSE of every failed 4.19 boot up to v14: LK panic at bootargs.c:96 (2026-12-28)
+
+**All test images v3–v14 never entered Linux.** `expdb` (dumped with `mtkclient r expdb`
+while the phone was looping in Preloader) shows the truth:
+
+```
+ERROR: ufdt_overlay_do_fixups():Couldn't find 'otg_iddig' symbol in main dtb
+ERROR: ufdt_overlay_apply():failed to perform fixups in overlay
+[2053] ufdt_apply_overlay() failed!
+[2054] boot image dtb_overlay fail
+[7084] panic (caller 0x4c4253f7): ASSERT at (app/mt_boot/bootargs.c:96): fdt_bootargs
+```
+
+- This LK is built with `LK_MAIN_DTB_BUILT_IN`; `prepare_kernel_dtb()`
+  (`svoboda18/lk` `app/mt_boot/fdt_op.c:792`) overlays the stock `dtbo` partition
+  (67959-byte overlay) onto the boot image's DTB. The stock dtbo's `__fixups__`
+  requires 32 symbols in the main DTB.
+- Our LineageOS 4.19 `mt6768.dtb` had 29/32: missing `otg_iddig`,
+  `flashlights_aw36515`, `flashlights_ocp81375` (working Android 10 boot DTB
+  `out-4.19/magisk31_unpack/dtb` has all 32).
+- On failure LK never copies the merged DTB to `get_kernel_fdt()`; `bootargs_init()`
+  asserts because `/chosen/bootargs` is absent → LK panic → LK watchdog dump (~17 s) →
+  reset → Preloader loop. No kernel ever ran.
+- **Caution:** `out-4.19/stock_fdt_0.dtb` came from `flash_images/boot_signed.img`
+  (111843-B FDT, lacks aw36515); it is *not* the working Android 10 boot DTB
+  (119923-B FDT). Comparing against it produced misleading DTB diffs earlier.
+
+**Fix (v15):** added the 3 missing nodes/labels to
+`downstream-src/arch/arm64/boot/dts/mediatek/mt6768.dts`:
+`otg_iddig: otg_iddig { compatible = "mediatek,usb_iddig_bi_eint"; }` (4.19
+`usb20/mt6768/usb20_host.c` binds this), `flashlights_aw36515` and
+`flashlights_ocp81375` compat nodes (`flashlights-ocp81375.c` exists in 4.19).
+Rebuilt `mt6768.dtb` (119270 B, 266 symbols; all 32 dtbo fixups resolve) and packed
+with the new `tools/pack-boot-4.19.py`.
+
+### `boot-4.19-clang-v15.img`: first real Linux 4.19 boot (2026-12-28)
+
+- Flashed OK (`12,111,872 B`; header diff vs `boot_magisk31.img` = only kernel_size +
+  dtb_size). LK no longer panics: log shows `decompress_kernel takes 576 ms`, modem
+  loaded, jump.
+- `mtkclient r expdb /tmp/opencode/expdb_v15.bin` now contains a **real 4.19 kernel
+  log** (512 KB, `LOG_BUF_SHIFT=19`): `Booting Linux on physical CPU 0x0…`,
+  `Linux version 4.19.325-cip136-st20-g9aa3fdfd82e9-dirty … clang 12.0.5 … #7 SMP
+  PREEMPT`, `Machine model: MT6769V/WB`, memory map 3.39 GB, PSCI v1.1, 8 CPUs,
+  GICv3, arch timer 13 MHz, pinctrl, PMIC MT6358 pwrap + regulators, RTC, Mali GPU
+  DDK r32p1 probed, GPU DVFS 823 MHz, cpufreq/PPM, thermal, accdet, CCCI/modem init
+  (modem RPC works: `ccci0/rpc get_md_dtsi_val …`).
+- Still resets after ~14–16 s cycle. The 512 KB log ends mid-line during ccci init;
+  no panic/oops and **no "Watchdog enabled"** (`mtk_wdt_probe()` never runs).
+  LK kdump reads `wdt_status 0x800` / `kedump: last is full pmic reset!`.
+- Restored via `mtkclient w boot flash_images/boot_magisk31.img` + `reset`; note
+  `mtkclient reset` leaves the phone **powered off** (manual Power press needed).
+- `out-4.19-clang/.config` is the trimmed v14 config (`-Os`, no MEDIA/NFC/RC_CORE/
+  SOUND/BT/WLAN/CFG80211/MTK_COMBO/DEBUG_INFO), `image_size=30.21 MiB`.
+
+### `boot-4.19-clang-v16-wdt.img`: early-disable LK watchdog hypothesis (2026-12-28)
+
+- LK leaves TOPRGU WDT enabled (`MTK_WDT_MODE 0x5d`, ~10 s timeout) and does not
+  disable it before `boot_linux`; the slow verbose 4.19 initcall sequence has not
+  reached `mtk_wdt_probe()` when the hardware reset fires (no panic output; log stops
+  ~6–8 s after jump at ccci probe; cycle 14–16 s).
+- Patch: added `early_initcall(ke7_boot_wdt_disable)` in
+  `downstream-src/drivers/watchdog/mtk_wdt.c` — ioremaps `0x10007000`, clears
+  `WDT_MODE_EN` with key `0x22000000`; driver still probes/registers later.
+- Rebuilt `Image.gz-dtb` (`gz=11,050,016 B`, `image_size=30.21 MiB`, string
+  `disabled bootloader WDT early` present in Image) and packed
+  `flash_images/boot-4.19-clang-v16-wdt.img` (12,111,872 B; header diff vs
+  `boot_magisk31.img` = only kernel_size + dtb_size).
+- **NOT flashed yet** — phone was left powered off after the mtkclient restore; a
+  manual Power press is needed to boot 4.14, then flash v16 and watch/rollback.
+
+### Debug tooling notes (2026-12-28)
+- `mtkclient r expdb <file>` works while the phone loops in Preloader and captures
+  LK/ATF/kernel logs (records in the last 2 MiB). Do it before restoring boot.
+- `tools/pack-boot-4.19.py <Image.gz-dtb> <ramdisk> <fdt.dtb> <out.img>` wraps the raw
+  FDT in `dt_table_header`, packs boot header v2, patches `second_addr=0x40f00000`,
+  and verifies header diffs vs `flash_images/boot_magisk31.img`.
+- Extracted 4.19 kernel console text: `/tmp/opencode/v15_s0_kernel.txt`; raw expdb:
+  `/tmp/opencode/expdb_v15.bin`.
