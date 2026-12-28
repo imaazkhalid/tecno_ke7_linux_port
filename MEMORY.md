@@ -976,3 +976,40 @@ with the new `tools/pack-boot-4.19.py`.
 - LK boot reason enum (`platform/mt6768/include/platform/boot_mode.h`):
   0 power key, 1 USB, 2 RTC, 3 WDT, 4 WDT_BY_PASS_PWK, 8? kernel panic…; boot mode 0
   NORMAL, 8 KERNEL_POWER_OFF_CHARGING.
+
+### VERIFIED: automatic BROM/DA → normal Android reboot (2026-12-28 06:46)
+
+- Problem solved: after BROM/DA operations the phone used to end up powered off or
+  in Android charger mode, needing USB unplug / Power press.
+- Root cause of stuck mtkclient after `crash`: our mtkclient checkout lacked the
+  upstream MT6768 BROM handshake fix (commit `88baea65c3`, "Fix MT6768 BROM USB
+  handshake and interface selection"): accept same-byte echo in `Port.run_handshake`
+  (MT6768 BROM USB command mode echoes `a0 0a 50 05` instead of complementing it)
+  and select interface 1 (bulk endpoints) for PID `0e8d:0003`. Applied locally +
+  saved patch in `tools/mtkclient-patches/ke7-mtkclient-local.patch` (also contains
+  `da poke/peek --registers`, `reboot` command, local debug bits).
+  Also `0e8d:0003` after `crash` was real BROM: `mtk.py gettargetconfig` showed
+  target config 0xe5 (DAA/SBC enabled); `printgpt` then ran kamakiri/payload bypass
+  automatically and worked.
+- **Verified procedure to exit BROM/DA and boot normal Android without touching the
+  phone** (`tools/brom-reboot-normal.sh`, run while device is in BROM/DA 0e8d:0003):
+  ```
+  ./mtk-venv/bin/python mtkclient/mtk.py multi \
+    "da poke 0x10007004 0x808 --registers;da peek 0x10007004 4 --registers;da poke 0x10007000 0x22000015 --registers"
+  ```
+  - `WDT_LENGTH` (0x10007004) = `0x808` (verified readback `0x800` = 1 s; key 0x8).
+  - `WDT_MODE` (0x10007000) = `0x22000015` = KEY | EN | EXTEN | AUTO_RESTART
+    ("bypass power key").
+  - Result: ~20-25 s later WDT resets the SoC; `0e8d:2000` preloader flashes briefly,
+    LK takes **Normal Boot** (not charger mode), Android 4.14 boots; ADB back as
+    `0e8d:201c`. Verified: `ro.bootmode=normal`, `ro.boot.bootreason=HW_reboot`,
+    `sys.boot_completed=1`, root uid=0. Boot partition was `boot_magisk31.img`.
+  - Counter-example: arming WDT with EN only (`0x22000001`) → reset reason
+    `BR_WDT` (3) → LK `KERNEL_POWER_OFF_CHARGING_BOOT` (mode 8) → Android charger
+    screen (`0e8d:20ff`, HID, product "TrebleDroid with GApps"), stuck until a Power
+    press. So AUTO_RESTART bit matters!
+  - Do NOT use `mtk.py reset` / `reboot` for this: reset = DA shutdown(bootmode=0) =
+    power off; reboot (bootmode=1) also left the phone off on this DA.
+- `mtk.py crash` was a detour: it crashed preloader into BROM (fine), but old
+  mtkclient couldn't handshake with BROM afterwards; with the handshake patch
+  everything works. `0e8d:0003` during DA session vs raw BROM look identical on USB.
