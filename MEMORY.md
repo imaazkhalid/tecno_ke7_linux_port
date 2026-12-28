@@ -1115,6 +1115,14 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
   (5 up/down swipes): 393 frames, **1.27% janky (5 frames)**, p50 21 ms / p90 24 ms
   / p99 36 ms, **0 missed vsync**, HWC fps 58.8-59.9, GPU p50 6 ms. (Console 7
   baseline: 272-342 frames, p50 65 ms, ~81% janky, HWC 3-17 fps with 0.5-1.8 s max.)
+  **User confirmed 2026-12-28: display feels incredibly smooth.**
+- **Reuse on stock or other custom ROMs:** module
+  `tools/magisk/ke7_smooth_fix.zip` (or dir `tools/magisk/ke7_smooth_fix/`) works
+  on stock Android 10 and any GSI/custom ROM rooted with Magisk/KernelSU/APatch
+  because it only sets kernel console loglevel early via post-fs-data. One-line test:
+  `echo 1 4 1 7 > /proc/sys/kernel/printk`. ROM builders can add
+  `write /proc/sys/kernel/printk 1 4 1 7` to an early init.rc action. On stock A10
+  optionally test `ke7_vsync_fix` **after** this fix (never on A14 GSI).
 - HWC overlays on vs forced GPU comp (SF 1008=1): Settings 5.54% vs 6.28% janky →
   keep HWC on (default). Old `/data/adb/service.d/99-ke7-ui-smooth.sh` removed from
   phone (its global settings/animation scales persist in DB; `persist.*` props

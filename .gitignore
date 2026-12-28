@@ -68,3 +68,6 @@ tools/clang-*/
 
 # unpack_bootimg default extraction dir
 out/
+
+# keep ready-to-install Magisk module zip (small text files only)
+!tools/magisk/ke7_smooth_fix.zip

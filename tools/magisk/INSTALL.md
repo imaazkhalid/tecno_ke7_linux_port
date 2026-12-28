@@ -23,9 +23,27 @@ adb shell su -c 'cat /proc/sys/kernel/printk; cat /data/adb/ke7_smooth_fix.log'
 # expect: 1 4 1 7
 ```
 
+Or install `tools/magisk/ke7_smooth_fix.zip` directly with the Magisk/KernelSU/APatch
+app. The module contains only `module.prop` + `post-fs-data.sh` (no binaries).
+
+**Reuse on stock Android 10 or any other custom ROM/GSI (KE7 stock 4.14 kernel):**
+
+- One-line temporary test (root, until reboot):
+  `adb shell su -c 'echo 1 4 1 7 > /proc/sys/kernel/printk'`
+- The Magisk/KernelSU/APatch module is ROM-agnostic: it only lowers the kernel
+  console loglevel before zygote/SF starts, so **use it on stock Android 10 too**.
+  On stock Android 10 the old vendor prop `debug.sf.disable_backpressure=1` may
+  additionally cap app vsync at 30 Hz; only after checking the console fix, optionally
+  test `ke7_vsync_fix` there (never on the Android 14 GSI).
+- Built into a ROM's init scripts (no root app needed): add to an early `init.rc`
+  action, e.g. under `on post-fs-data` (or earlier):
+  `write /proc/sys/kernel/printk 1 4 1 7`
+- After boot verify `getprop`/`cat /proc/sys/kernel/printk` shows `1 4 1 7`.
+
 **Verify:** Settings scroll (`dumpsys gfxinfo com.android.settings`) should be
 ~1-5% janky, p50 ~21-27 ms, HWC fps ~55-60 (measured 2026-12-28: 1.27% janky,
-393 frames, 0 missed vsync).
+393 frames, 0 missed vsync). User confirmed 2026-12-28 the display feels
+"incredibly smooth" after this fix.
 
 **Remove:** `adb shell su -c 'rm -rf /data/adb/modules/ke7_smooth_fix'` then reboot.
 
