@@ -1013,3 +1013,23 @@ with the new `tools/pack-boot-4.19.py`.
 - `mtk.py crash` was a detour: it crashed preloader into BROM (fine), but old
   mtkclient couldn't handshake with BROM afterwards; with the handshake patch
   everything works. `0e8d:0003` during DA session vs raw BROM look identical on USB.
+
+### Operational workflow corrections (user feedback, 2026-12-28 08:4x)
+
+- **BROM/reboot capture workflow (user-confirmed):** user never unplugs USB, never
+  presses volume buttons, and the phone does **not** power off on long-press Power
+  (even 15 s). With a BROM listener already armed, the user just presses **Power for
+  a few seconds**; the phone resets and the listener must catch the
+  preloader/BROM on that reset. A listener that only watches sysfs for `0e8d:0003`
+  misses it — the listener must actively poll with mtkclient so it can complete the
+  preloader handshake and crash the phone into DA/BROM (`0e8d:0003`). Do not instruct
+  the user to unplug/replug, hold Power 15 s, or pull the battery.
+- **No desktop notifications from project scripts:** user asked to stop `notify-send`
+  calls (spam); removed from `tools/brom_capture_v22.sh`. Log to files/stdout only.
+- `tools/brom_capture_v22.sh` (untracked until this commit) — mtkclient polling
+  listener that dumps `expdb` and summarizes `ke7_wdt` lines.
+- v22 test (panic_timeout=0 + 200ms heartbeat) booted then hung with no USB; v22's
+  kernel log was lost when the phone was powered off. v23 (#16, 100ms heartbeat,
+  default panic_timeout=1) was flashed and loops with the same ~16 s cycle; during a
+  failed mtkclient preloader grab the phone's USB fell into the known descriptor-read
+  `-110` latch; the user then pressed Power and it rebooted to bootloader (fastboot).
