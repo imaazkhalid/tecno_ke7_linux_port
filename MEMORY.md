@@ -8,7 +8,7 @@ One-page operational memory. Detailed narrative lives in `docs/`; this file is t
 An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB IDs,
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
-**Last updated:** 2026-12-28 05:25 — 4.19.325 LK-panic root cause found (stock dtbo fixup symbols) and fixed; `boot-4.19-clang-v15.img` is the **first** 4.19 image to actually enter Linux (kernel boots deep, then resets in CCCI init); see §15.
+**Last updated:** 2026-12-28 12:15 — UI smoothness root cause found & fixed (kernel serial-console printk flood → Magisk `ke7_smooth_fix`), vSIM identified; 4.19 parked. See §16-18.
 
 
 > **DIRECTION CHANGE (2026-10-31 19:40):** the Linux port is **parked, not abandoned**.
@@ -1091,3 +1091,79 @@ with the new `tools/pack-boot-4.19.py`.
   platform_driver_register / probe (probe's first stmt is
   `_mt_cpufreq_get_cpu_level()`). v35 split that call and added marks 199/200
   around it to see if probe starts. Builds: v34 #29, v35 #30.
+
+## 16. UI smoothness root cause + fix (2026-12-28 12:xx)
+
+**Actual root cause: stock kernel serial-console printk flood, not the vendor HWC
+HAL.** Details also in `docs/android-rendering-bottleneck.md`.
+
+- Stock cmdline: `console=ttyS0,921600n1 ... printk.disable_uart=0`; kernel
+  console loglevel 7 (`/proc/sys/kernel/printk = 7 4 1 7`). MTK sched-rt debug
+  prints ~300 lines/s on every HWC (SCHED_FIFO prio 97) wakeup to the 921600-baud
+  UART (`[name:rt&]sched:` / `exec_task[...]`). UART back-pressure blocks printk
+  callers, stalling HWC ioctls and pegging composer/logd.
+- Before fix on DerpFest 14 GSI: composer@2.1-service 67% CPU (mostly kernel);
+  `DISP_IOCTL_PREPARE_INPUT_BUFFER` SW_WDT timeouts 660-827 ms; HWC fps ring
+  3-14 fps, max frame duration 500-3500 ms; SystemUI shade 103 frames/12 s, p50
+  81 ms, p90 650 ms, 99th 2500 ms; Settings scroll (earlier stock doc) 98.5% janky.
+- **Fix installed on phone:** Magisk module `tools/magisk/ke7_smooth_fix`
+  (`/data/adb/modules/ke7_smooth_fix/post-fs-data.sh`) writes
+  `echo 1 4 1 7 > /proc/sys/kernel/printk` before zygote/SF starts. Log:
+  `/data/adb/ke7_smooth_fix.log`. Ring buffer/dmesg unchanged; only console output
+  is suppressed.
+- **Verified after clean reboot (12:09):** printk=`1 4 1 7`; Settings scroll test
+  (5 up/down swipes): 393 frames, **1.27% janky (5 frames)**, p50 21 ms / p90 24 ms
+  / p99 36 ms, **0 missed vsync**, HWC fps 58.8-59.9, GPU p50 6 ms. (Console 7
+  baseline: 272-342 frames, p50 65 ms, ~81% janky, HWC 3-17 fps with 0.5-1.8 s max.)
+- HWC overlays on vs forced GPU comp (SF 1008=1): Settings 5.54% vs 6.28% janky →
+  keep HWC on (default). Old `/data/adb/service.d/99-ke7-ui-smooth.sh` removed from
+  phone (its global settings/animation scales persist in DB; `persist.*` props
+  persist). `tools/ke7-ui-smooth.service.sh` in repo is obsolete/deprecated.
+- `debug.sf.disable_backpressure=1` in vendor build.prop:409 is **ignored by
+  Android 14 SF** (no such string in `/system/bin/surfaceflinger`; VSYNC-app is
+  16.7 ms on GSI). It only mattered on stock Android 10. Leave vendor value 1;
+  `ke7_vsync_fix` is stock-A10-only and user disliked it. `system.prop` /
+  vendor build.prop overlay experiments were removed.
+- `/proc/mtprintk` writes return rc=0 but `printk uart enable` stays 1; vendor init
+  `persist.vendor.uartconsole.enable=0` → `/proc/mtprintk 0` at boot_completed also
+  ineffective on this kernel. `/proc/sys/kernel/printk` works.
+- GPU pinned to 823 MHz (`echo 823000 > /proc/gpufreq/gpufreq_opp_freq`): no change
+  (329 vs 342 shade frames, p50 61 vs 65 ms) → GPU freq not the bottleneck.
+- Remaining: synthetic SystemUI NotificationShade shade test still ~30 fps / 80%
+  janky (337 frames/11.6 s, p50 65 ms; trace: RenderThread dequeueBuffer waits
+  ~21 ms for HWC release, Drawing 16 ms, SF present ~13 ms; dmesg still formats
+  ~270 sched-rt lines/s into ring buffer). Normal app scrolling is 60 fps now.
+- Other stock ROMs: vnrom.net lists KE7 V060/V074/V438/V444/V450/V472/V478;
+  V472→V478 incremental OTA downloaded to
+  `/run/media/mk/Backup/stock_fw/V472-to-V478_OTA.zip` (Google Drive V478 links
+  quota-blocked, MediaFire Cloudflare-blocked). V060 vs V398 display blobs differ
+  (hwcomposer, gralloc, composer impl, libGLES_mali, fpsgo.ko) but HAL swap not
+  needed for the stall fix.
+
+## 17. Virtual SIM ("China Unicom" with no physical SIM) (2026-12-28)
+
+- No physical SIM in either tray. `dumpsys isub`: Active modem count=3 logical
+  slots; slots 0/1 ABSENT, slot 2 (subId=1) LOADED, carrierName China Unicom,
+  MCC/MNC 460/01, country cn, ICCID `89886...` + IMSI `46001...` (not recorded
+  here), `isEmbedded=0`, `isRemovableEmbedded=0`, type LOCAL_SIM. `Euicc
+  enabled=false`; no eUICC/LPA package/service. It never registers in Pakistan
+  (OUT_OF_SERVICE; LU reject cause 11).
+- This is a MediaTek/Transsion **virtual SIM (vSIM / soft SIM)** presented by the
+  modem as a third logical slot, not a removable SIM and not a GSMA eUICC eSIM.
+  Evidence: `gsm.slot3.type=10`, `gsm.sim.state=ABSENT,ABSENT,LOADED`,
+  `gsm.sim.operator.alpha=,,China Unicom`; `librilfusion.so` exports
+  `dispatchVsimEvent`, `onVsimEventIndication`, `sendVsimOperation`,
+  `onVirtualSimStatusChanged`; `libmtk-ril.so` contains `+ESIM*` AT commands.
+- Cannot add Pakistani eSIM profiles this way (no eUICC hardware/LPA; vSIM is
+  vendor/modem-provisioned, not carrier SM-DP+ standard). Practical path: physical
+  Pakistani nano-SIM in slot 0/1, or a physical eSIM adapter card (5ber/9eSIM).
+  Disabling vSIM would only stop useless RIL search CPU.
+
+## 18. 4.19 kernel status (parked 2026-12-28)
+
+- Paused to fix smoothness on the DerpFest 14 GSI. v45/v46 fixes (cpufreq SSPM
+  hang via CSRAM cluster on/off + skipped IPI_DVFS_INIT; CCCI smem; led191) still
+  don't reach userspace: v46 boot mark stops at 107 (end of cpufreq init), no init
+  marks 993-999, no `Freeing unused kernel memory`. Boot partition was restored to
+  `flash_images/boot_magisk31.img`; GSI + Magisk 31.1 is the working state.
+  Resume only if Android 16/17-from-source is back on the table.

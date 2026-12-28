@@ -1,6 +1,40 @@
 # Magisk modules for the Tecno KE7
 
-## ke7_vsync_fix — restores 60 Hz UI vsync
+## ke7_smooth_fix — stops serial-console printk flood (CURRENT FIX)
+
+**Symptom:** every app feels janky; composer@2.1-service burns CPU in kernel;
+HWC `DISP_IOCTL_PREPARE_INPUT_BUFFER` stalls 0.5-3.5 s; Settings scroll 80%+ janky.
+
+**Cause:** stock kernel cmdline has `console=ttyS0,921600n1 printk.disable_uart=0`
+and console loglevel 7. MTK sched-rt debug prints ~300 lines/s from the RT HWC
+thread to the 921600-baud UART, blocking printk callers and starving HWC/UI.
+
+**Fix:** Magisk post-fs-data writes `echo 1 4 1 7 > /proc/sys/kernel/printk`
+(messages stay in dmesg/ring buffer; only console output is suppressed).
+No HAL replacement needed.
+
+**Install:**
+
+```bash
+adb push tools/magisk/ke7_smooth_fix /data/local/tmp/
+adb shell su -c 'rm -rf /data/adb/modules/ke7_smooth_fix; cp -r /data/local/tmp/ke7_smooth_fix /data/adb/modules/; chmod 755 /data/adb/modules/ke7_smooth_fix/post-fs-data.sh; chown -R root:root /data/adb/modules/ke7_smooth_fix'
+adb reboot
+adb shell su -c 'cat /proc/sys/kernel/printk; cat /data/adb/ke7_smooth_fix.log'
+# expect: 1 4 1 7
+```
+
+**Verify:** Settings scroll (`dumpsys gfxinfo com.android.settings`) should be
+~1-5% janky, p50 ~21-27 ms, HWC fps ~55-60 (measured 2026-12-28: 1.27% janky,
+393 frames, 0 missed vsync).
+
+**Remove:** `adb shell su -c 'rm -rf /data/adb/modules/ke7_smooth_fix'` then reboot.
+
+## ke7_vsync_fix — stock Android 10 only (DEPRECATED on DerpFest 14 GSI)
+
+Overrides `/vendor/build.prop:409` `debug.sf.disable_backpressure=1` to 0.
+Android 14 SurfaceFlinger does not reference that property (string absent from
+`/system/bin/surfaceflinger`); VSYNC-app is already 16.7 ms on the GSI. Do not
+install on the GSI.
 
 **Symptom:** UI animations (notification shade, transitions) run at ~30 fps while CPU
 and GPU are idle; touch pointer and video feel fine.

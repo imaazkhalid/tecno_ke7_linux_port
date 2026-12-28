@@ -1,4 +1,10 @@
 #!/system/bin/sh
+# DEPRECATED (2026-12-28): superseded by tools/magisk/ke7_smooth_fix.
+# The real UI stall cause was the kernel UART printk flood (see
+# docs/android-rendering-bottleneck.md). Do not force GPU composition
+# (mDebugDisableHWC=1) or backpressure=1: HWC overlays on performs slightly
+# better on the GSI, and debug.sf.disable_backpressure is ignored by Android 14.
+# Kept for history; not installed on the phone.
 # Tecno KE7 (DerpFest 14 GSI) - boot-time UI smoothness / low-overhead defaults.
 # Installed as /data/adb/service.d/99-ke7-ui-smooth.sh (root:root, 0755);
 # Magisk's late_start service mode runs it as root on every boot.

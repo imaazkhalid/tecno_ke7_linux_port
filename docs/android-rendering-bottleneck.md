@@ -190,3 +190,78 @@ measurement artefact of *frame pacing*, not of felt responsiveness.
 Remaining candidates for the felt sluggishness (not yet measured):
 input→display latency, app cold-start time, SurfaceFlinger/HWC present latency,
 binder round-trips, memory reclaim (only ~77 MB free), storage I/O stalls.
+
+---
+
+# ROOT CAUSE FOUND AND FIXED — kernel serial-console printk flood (2026-12-28)
+
+Supersedes the 2026-11-03 interpretation. The earlier `disable_backpressure`
+measurement was real **on stock Android 10 only**; DerpFest 14's SurfaceFlinger
+(Android 14) does not contain the string `debug.sf.disable_backpressure` at all
+(`strings /system/bin/surfaceflinger` has only `enable_gl_backpressure` /
+`kBackpressureGpuComposition`), and its `VSYNC-app`/`vsyncCallback` already run at
+16.7 ms (60 Hz). The vendor prop is a no-op on the GSI.
+
+## Cause
+
+The stock kernel cmdline is `console=tty0 console=ttyS0,921600n1 ... printk.disable_uart=0`,
+and the console loglevel is 7 (`/proc/sys/kernel/printk = 7 4 1 7`). MediaTek's
+scheduler debug prints a burst on every HWC (SCHED_FIFO prio 97 `HwBinder:919_1`)
+wakeup:
+
+```
+.(5)[993:HwBinder:919_1][name:rt&]sched: initial rt_time 0, start at ...
+-(5)[993:HwBinder:919_1][name:rt&]sched: cpu=5 rt_time 3436384 <-> runtime[0 -> 0]
+-(5)[993:HwBinder:919_1]exec_task[993: HwBinder:919_1] prio:97 exec_delta[...] ...
+```
+
+~300 lines/s (~4300 lines in a 13 s test) are printed to the 921600-baud UART.
+printk callers block when the serial console cannot drain fast enough.
+
+## Measured effect on DerpFest 14 GSI (before fix)
+
+| Metric | Before (`printk=7 4 1 7`) | After (`printk=1 4 1 7`) |
+|---|---|---|
+| SystemUI shade frames / 12 s | 103 | 337-348 |
+| Shade 50th / 90th / 99th percentile | 81 / 650 / 2500 ms | 57-65 / 77-81 / 89-93 ms |
+| HWC fps ring during animation | 3-14 fps | ~30 fps in shade, 59-60 fps in Settings |
+| HWC max frame duration | 500-3500 ms | 37-40 ms |
+| `DISP_IOCTL_PREPARE_INPUT_BUFFER` SW_WDT | 660-827 ms timeouts | no multi-hundred-ms stalls |
+| composer@2.1-service CPU | 67% (mostly kernel) | 14-19% |
+| Settings scroll (5 up/down swipes) | stock doc: 98.5% janky, 38 ms median | **393 frames, 1.27% janky, p50 21 / p90 24 / p99 36 ms, 0 missed vsync, HWC 58.8-59.9 fps** |
+
+`top` before the fix had `logd` burning 81% kernel handling the kernel-log stream.
+HWC calls `ION ion_mm_heap_phys` (`warning. Buffer not configured.`) during the
+storm, but that is a red herring; the ioctl waiter was starved/blocked by printk.
+
+## Fix
+
+`tools/magisk/ke7_smooth_fix` (installed at `/data/adb/modules/ke7_smooth_fix`)
+runs in Magisk post-fs-data (before zygote/SurfaceFlinger):
+
+```sh
+echo 1 4 1 7 > /proc/sys/kernel/printk
+```
+
+Messages still go to the kernel ring buffer (dmesg / logcat kernel), only console
+output is suppressed. Verify: `cat /proc/sys/kernel/printk` → `1 4 1 7`;
+`/data/adb/ke7_smooth_fix.log`.
+
+## Things checked and ruled out
+
+- **HAL swap / decompile:** not needed. Stock KE7 vendor display blobs differ
+  V060→V398 (hwcomposer.mt6768.so, gralloc, composer impl, libGLES_mali, fpsgo.ko),
+  but the stall was the UART printk blockage. HWC overlays on vs forced GPU
+  composition (SF 1008=1): Settings scroll 5.54% vs 6.28% janky → keep HWC on.
+- **`/proc/mtprintk`:** writes return 0 but `printk uart enable` stays 1;
+  `persist.vendor.uartconsole.enable=0` is written by vendor init at boot_completed
+  yet ineffective. Only `/proc/sys/kernel/printk` works.
+- **GPU frequency:** GPU sat at 299 MHz during shade (GED/fpsgo load 39%), but
+  pinning it to 823 MHz (`echo 823000 > /proc/gpufreq/gpufreq_opp_freq`) changed
+  nothing (329 vs 342 frames, p50 61 vs 65 ms) → not the limiter.
+- **`debug.sf.disable_backpressure`:** ignored by Android 14 SF; leave vendor 1.
+- **Remaining:** SystemUI NotificationShade synthetic shade test is still heavy
+  (~337 frames/11.6 s, p50 65 ms, 80% janky, ~30 fps HWC; trace: RenderThread
+  dequeueBuffer waits ~22 ms for HWC release + Drawing 16 ms, SF present ~13 ms).
+  dmesg still formats ~270 sched-rt lines/s into the ring buffer. Normal app
+  scrolling is now 60 fps with 0 missed vsync.
