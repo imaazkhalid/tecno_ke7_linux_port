@@ -47,6 +47,15 @@ app. The module contains only `module.prop` + `post-fs-data.sh` (no binaries).
 
 **Remove:** `adb shell su -c 'rm -rf /data/adb/modules/ke7_smooth_fix'` then reboot.
 
+## ke7_wifi_mac — permanent fix for "NVRAM WARNING: Err = 0x10"
+
+Creates `/data/vendor/macwifi` with `02:4b:65:37:00:01` (17 bytes, no newline)
+if missing. MediaTek `wlan_assistant` uses this file to override the zero MAC in
+`/mnt/vendor/nvdata/APCFG/APRDEB/WIFI` before sending the buffer to
+`/dev/wmtWifi`, removing the fake `NVRAM WARNING: Err = 0x10` scan result and
+giving a stable MAC across reboots. Ready zip: `tools/magisk/ke7_wifi_mac.zip`;
+manual helper: `tools/ke7-set-wifi-mac.sh`. See `docs/ke7-wifi-nvram-fix.md`.
+
 ## ke7_vsync_fix — stock Android 10 only (DEPRECATED on DerpFest 14 GSI)
 
 Overrides `/vendor/build.prop:409` `debug.sf.disable_backpressure=1` to 0.

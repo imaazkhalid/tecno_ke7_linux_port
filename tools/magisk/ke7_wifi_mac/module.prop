@@ -1,0 +1,6 @@
+id=ke7_wifi_mac
+name=KE7 Persistent WiFi MAC
+version=1.0
+versionCode=1
+author=mk
+description=Fixes MediaTek "NVRAM WARNING: Err = 0x10" permanently by creating the vendor-supported /data/vendor/macwifi override file used by wlan_assistant.

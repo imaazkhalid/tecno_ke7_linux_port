@@ -1201,3 +1201,97 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
   marks 993-999, no `Freeing unused kernel memory`. Boot partition was restored to
   `flash_images/boot_magisk31.img`; GSI + Magisk 31.1 is the working state.
   Resume only if Android 16/17-from-source is back on the table.
+
+## 19. Permanent Wi-Fi NVRAM warning fix (2026-12-28)
+
+- Symptom: Wi-Fi scan shows fake network `NVRAM WARNING: Err = 0x10` with BSSID
+  `ff:ff:ff:ff:ff:ff`; `wlan0` MAC was random `00:08:22:xx:xx:xx` each boot.
+  Cause: `/mnt/vendor/nvdata/APCFG/APRDEB/WIFI` (2050 B) has zeros at offset
+  `0x04..0x09` (MAC); patching that file directly is reverted/ignored.
+- **Permanent fix:** vendor `wlan_assistant` reads `/data/vendor/macwifi`
+  (17-char `aa:bb:cc:dd:ee:ff`, no newline) and overwrites WIFI NVRAM MAC bytes
+  before sending `WR-BUF:NVRAM` to `/dev/wmtWifi`. Created
+  `/data/vendor/macwifi` = `02:4b:65:37:00:01`, `root:system 644`,
+  `u:object_r:vendor_data_file:s0`. Survives reboots (in userdata). Module
+  `tools/magisk/ke7_wifi_mac` (+ `.zip`) recreates it if missing; helper
+  `tools/ke7-set-wifi-mac.sh`; docs `docs/ke7-wifi-nvram-fix.md`.
+- Verified after reboot (12:55): `wlan0` link/ether `02:4b:65:37:00:01`, Wi-Fi
+  connected, `cmd wifi list-scan-results | grep -iE "NVRAM|Err = 0x10"` empty
+  (fake SSID gone; earlier present). Direct `/mnt/vendor/nvdata/APCFG/APRDEB/WIFI`
+  still zeros is fine.
+- Other audit: BT MAC `00:00:46:00:00:01` from `BT_Addr` (valid format, BT works,
+  no warning; left). Keybox TA `-14` errors in dmesg normal for unlocked/GSI.
+  Camera/fingerprint/sensors/audio/GPS/RIL services running; battery 71%/23 C;
+  `/data` 5.8G used / 46G free. vSIM still active (3 modem slots, see §17).
+
+## 20. Working GSI checkpoint (2026-12-28)
+
+- **Path:** `backup/checkpoint-gsi-derpfest14-smooth-20261228/` (external drive;
+  gitignored), 9.5 GiB total (`raw/` 1.8 GiB, `chunks/` 7.7 GiB). Contains all
+  small partitions raw (`raw/*.img`; `raw/dtbo.img` = vibration-boosted image
+  sha256 `89a3c1c3...`), GPT copies, metadata refreshed after the vibration change
+  (getprop, packages, settings incl. `qs_transparency=100`, Magisk state,
+  partition table/mounts, crash tail, device partition SHA-256), `MANIFEST.sha256`,
+  `RESTORE.md`, `tools/` (sparse tool + chunks/vibrate helpers), and sparse chunk
+  streams (custom `tools/ke7_sparse_tool.arm64`: 1 MiB nonzero chunks + CRC32,
+  device gzip):
+  - `chunks/super.chunks.gz`: 2,676,958,505 B compressed; total=5242880000,
+    chunks=4917, nonzero_bytes=5155848192 (4917 MiB), all CRC32 verified.
+  - `chunks/userdata.chunks.gz`: 5,517,520,577 B compressed; total=55395188736,
+    chunks=7684, nonzero_bytes=8057257984 (7684 MiB), CRC32 verified; final
+    refresh completed 13:44:36 after vibration/opaque-shade changes. Captures
+    DerpFest 14 + Magisk 31.1 + `ke7_smooth_fix`/`ke7_wifi_mac`, `/data/vendor/macwifi`,
+    apps and all user settings.
+- **Restore:** `tools/restore-checkpoint.sh [checkpoint]` verifies manifest,
+  converts chunks→Android sparse `.simg` (`tools/ke7_checkpoint_chunks.py`),
+  puts phone in **LK fastboot** (`is-userspace: no`) and flashes raw
+  boot/dtbo/recovery/vbmeta/vbmeta_system/vbmeta_vendor/misc/metadata (fastbootd
+  rejects dtbo/recovery/vbmeta* with `Could not open partition` — only
+  boot/super/userdata/metadata/misc are exposed there), then `fastboot reboot
+  fastboot` and flashes sparse `super.simg` + `userdata.simg`, reboots and
+  verifies printk/macwifi/sim/dt2w/qs_transparency/PMIC vibrator/SystemUI.
+  Tested on 2026-12-28: raw dtbo/recovery/vbmeta*/misc/metadata in LK fastboot
+  all OK; sparse boot in fastbootd OK; full super/userdata restore has **not**
+  been run end-to-end yet. Offline fallback: `tools/brom-restore-checkpoint.py`
+  (mtkclient DA, writes raw default partitions + sparse super/userdata chunks;
+  `py_compile` only, not device-tested) then `tools/brom-reboot-normal.sh`.
+  Docs: `docs/checkpoint.md` (copied into checkpoint as `RESTORE.md`).
+- Notes: `adb exec-out` on this adb build allocates a PTY (`/dev/pts`) and
+  stalled a 512MB raw read; **use `adb shell -T`** for binary streams (raw
+  socket, verified). Backup script `tools/backup-gsi-checkpoint.sh` uses it and
+  verifies chunk CRCs; live userdata snapshot (`sync` first, Android kept
+  running, crash-consistent for F2FS). Docs/tools committed/pushed.
+
+## 21. Vibration boost + opaque shade (2026-12-28, after checkpoint start)
+
+- **Request:** user asked to disable transparency in notification/Quick Settings
+  panels and make device vibration stronger, then back up and stop.
+- **Transparency:** DerpFest/A14 `Settings.System.QS_TRANSPARENCY` controls the
+  shade opacity (framework `ScrimController.setCustomScrimAlpha(value/100)`).
+  It was unset (`null`, default translucency). Set `settings put system
+  qs_transparency 100`; persisted (`100` verified after reboot, captured in
+  `meta/settings_system.txt` and final userdata refresh).
+- **Why intensity sliders don't work:** vendor vibrator HAL is HIDL 1.0
+  (`/vendor/bin/hw/android.hardware.vibrator@1.0-service` -> stock AOSP
+  `vibrator.default.so`) writing only `/sys/class/leds/vibrator/{duration,activate}`;
+  `dumpsys vibrator_manager` shows no amplitude capabilities
+  (`mHapticChannelMaxVibrationAmplitude=0.0`), so framework `VibrationScaler`
+  cannot raise amplitude. `/sys/class/regulator/regulator.12/microvolts` is 0444
+  (vibr 3000 mV, range 1200-3300 mV).
+- **Applied DTBO patch:** stock dtbo node `/fragment@2/__overlay__/vibrator@0`
+  had `vib_timer=25`, `vib_limit=9`, `vib_vol=11` (MT6358 RG_VIBR_VOSEL 11=3.0V).
+  Patched via new `tools/ke7-vibrate-boost.py` to `vib_timer=45 ms` (`0x2d`) and
+  `vib_vol=13` (`0x0d`, 3.3 V); only 2 bytes changed in raw dtbo at offsets
+  `0x627` and `0x647`. `raw/dtbo.img` now sha256 `89a3c1c3...` (stock
+  `3e84168c...` = `backup/dtbo_android_20261031.bin`). Flashed in LK fastboot
+  `fastboot flash dtbo`; rebooted fine (~70 s to boot_completed).
+- **Verified:** `/proc/device-tree/odm/vibrator@0` big-endian values 0x2d / 0x0d;
+  PMIC debugfs `Reg[0x1e44]=0xd00` (was `0xb00`); `dmesg` on test vibration with
+  `duration=20, activate=1` logs `cust:45ms, value:20`; measured active ~45 ms
+  (63 ms including shell polling overhead). Docs: `docs/ke7-vibration-strength.md`.
+- **Caution:** DTBO patch only; kernel/4.19 kernel has no MTK vibrator driver.
+  Revert by flashing stock dtbo (`3e84168c...`) in LK fastboot (fastbootd cannot
+  open `dtbo` — "Could not open partition").
+- **Checkpoint impact:** `raw/dtbo.img` replaced with patched image; metadata
+  (`getprop`, settings, packages, isub, Magisk state, partition hashes) refreshed
+  at 13:34; final `userdata.chunks.gz` refresh now includes `qs_transparency=100`.

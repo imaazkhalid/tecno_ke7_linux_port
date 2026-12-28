@@ -71,3 +71,4 @@ out/
 
 # keep ready-to-install Magisk module zip (small text files only)
 !tools/magisk/ke7_smooth_fix.zip
+!tools/magisk/ke7_wifi_mac.zip

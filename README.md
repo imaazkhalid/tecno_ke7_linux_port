@@ -67,6 +67,15 @@ The Android side got a major smoothness fix and some hardware-behavior notes:
   /proc/sys/kernel/printk`) restores 60 fps app scrolling; ready Magisk module:
   [`tools/magisk/ke7_smooth_fix.zip`](tools/magisk/ke7_smooth_fix.zip). Works on
   stock Android 10 and Android 14 GSIs/custom ROMs using the stock kernel.
+- **[Wi-Fi NVRAM fix](docs/ke7-wifi-nvram-fix.md)** — clears the permanent fake
+  `NVRAM WARNING: Err = 0x10` scan result via `/data/vendor/macwifi` (module:
+  [`tools/magisk/ke7_wifi_mac.zip`](tools/magisk/ke7_wifi_mac.zip)).
+- **[Stronger vibration](docs/ke7-vibration-strength.md)** — two-byte DTBO tweak
+  (`vib_timer` 25→45 ms, `vib_vol` 3.0→3.3 V); Android's vibration intensity
+  sliders cannot change amplitude with the HIDL 1.0 vendor vibrator HAL.
+- **[Working checkpoint & restore](docs/checkpoint.md)** — full snapshot of the
+  DerpFest 14 GSI state (boot/super/userdata/NV + vibration/opaque-shade tweaks +
+  restore scripts) on the external drive.
 - **[The mystery "China Unicom" SIM](docs/ke7-vsim.md)** — it is a MediaTek/Transsion
   virtual SIM (vSIM) on a third logical slot, not an eUICC eSIM. The first disable
   attempt (modem count 3→2) caused a delayed SystemUI crash and was reverted; safe

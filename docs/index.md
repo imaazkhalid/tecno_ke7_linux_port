@@ -29,6 +29,9 @@ map of everything else.
 | 16 | [ke7-vsim.md](ke7-vsim.md) | The "China Unicom with no SIM" virtual SIM; disable attempt/crash notes |
 | 17 | [ke7-dt2w.md](ke7-dt2w.md) | PHH Transsion DT2W toggle: what it does (touch gesture only) |
 | 18 | [android-rendering-bottleneck.md](android-rendering-bottleneck.md) | Full HWC/composer measurement notebook and root cause |
+| 19 | [ke7-wifi-nvram-fix.md](ke7-wifi-nvram-fix.md) | Permanent Wi-Fi NVRAM warning fix (macwifi override) |
+| 20 | [checkpoint.md](checkpoint.md) | Working GSI checkpoint contents + fastbootd/BROM restore |
+| 21 | [ke7-vibration-strength.md](ke7-vibration-strength.md) | Stronger haptics via DTBO (`vib_timer`, vibrator LDO voltage) |
 
 ## Deep reference (raw research)
 
