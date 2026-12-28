@@ -8,7 +8,7 @@ One-page operational memory. Detailed narrative lives in `docs/`; this file is t
 An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB IDs,
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
-**Last updated:** 2026-12-28 12:15 — UI smoothness root cause found & fixed (kernel serial-console printk flood → Magisk `ke7_smooth_fix`), vSIM identified; 4.19 parked. See §16-18.
+**Last updated:** 2026-12-28 12:35 — UI smoothness fixed & documented; vSIM disable attempt reverted (SystemUI crash); DT2W clarified; see §16-18.
 
 
 > **DIRECTION CHANGE (2026-10-31 19:40):** the Linux port is **parked, not abandoned**.
@@ -1166,6 +1166,32 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
   vendor/modem-provisioned, not carrier SM-DP+ standard). Practical path: physical
   Pakistani nano-SIM in slot 0/1, or a physical eSIM adapter card (5ber/9eSIM).
   Disabling vSIM would only stop useless RIL search CPU.
+- **Attempted disable 2026-12-28 (reverted; do not repeat as-is):** Magisk
+  post-fs-data watcher overrode `persist.radio.multisim.config=dsds`,
+  `persist.vendor.radio.external.sim=0`, `ro.vendor.radio.max.multisim=dsds`,
+  `ro.vendor.mtk_external_sim_support=0`, `ro.vendor.mtk_external_sim_only_slots=0`
+  before RIL started (~36 s). After reboot `Active modem count=2`,
+  `gsm.sim.state=ABSENT,ABSENT`, `gsm.current.phone-type=1,1`; vSIM gone. **But
+  ~3 min after boot SystemUI crash-looped:** `CarrierTextManager.updateCarrierText`
+  `ArrayIndexOutOfBoundsException: length=2; index=2` (stale subscription with
+  `simSlotIndex=2` / phone count now 2). Reverted: removed module
+  `/data/adb/modules/ke7_disable_vsim`, restored `persist.radio.multisim.config=tsts`,
+  `ro.vendor.radio.max.multisim=tsts`, `ro.vendor.mtk_external_sim_support=1`,
+  `ro.vendor.mtk_external_sim_only_slots=4`, rebooted. Verified: Active modem count=3,
+  slot2 LOADED China Unicom again, SystemUI running, crash count 0. Safe disable
+  unresolved: either keep 3 slots and disable only vSIM/test-SIM load on slot 2, or
+  if using dsds also clear telephony subscription DB (`com.android.phone` /
+  telephony provider) so no `simSlotIndex=2` record survives; verify after reboot
+  for >3 min. Public write-up: `docs/ke7-vsim.md`.
+- **DT2W note (2026-12-28):** PHH Treble Settings → Transsion features → Enable
+  DT2W sets `persist.sys.phh.transsion.dt2w` (1/2); GSI `vndk.rc` runs
+  `phh-prop-handler.sh`, which writes `cc<value>` to `/proc/gesture_function`
+  (Novatek touch gesture node, `/proc/gesture_state` lists bits). It does not touch
+  display/HWC/SF/GPU, so no display-smoothness mechanism; the UI crash loop was the
+  vSIM-disable experiment, not DT2W. Write-up: `docs/ke7-dt2w.md`.
+- Public guides added in repo: `docs/ke7-smoothness-fix.md`, `docs/ke7-vsim.md`,
+  `docs/ke7-dt2w.md`; ready module `tools/magisk/ke7_smooth_fix.zip`; remote
+  https://github.com/imaazkhalid/tecno_ke7_linux_port (public).
 
 ## 18. 4.19 kernel status (parked 2026-12-28)
 

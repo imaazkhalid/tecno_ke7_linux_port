@@ -57,6 +57,28 @@ Legend: ✅ works · 🚧 actively worked on · ⬜ not started
 
 ---
 
+## Android / GSI fixes (2026-12-28)
+
+The Android side got a major smoothness fix and some hardware-behavior notes:
+
+- **[UI smoothness fix for stock kernel](docs/ke7-smoothness-fix.md)** — the stock
+  MTK 4.14 kernel floods the serial console with ~300 scheduler debug lines/s,
+  stalling the HWC HAL for 0.5–3.5 s. One sysctl (`echo 1 4 1 7 >
+  /proc/sys/kernel/printk`) restores 60 fps app scrolling; ready Magisk module:
+  [`tools/magisk/ke7_smooth_fix.zip`](tools/magisk/ke7_smooth_fix.zip). Works on
+  stock Android 10 and Android 14 GSIs/custom ROMs using the stock kernel.
+- **[The mystery "China Unicom" SIM](docs/ke7-vsim.md)** — it is a MediaTek/Transsion
+  virtual SIM (vSIM) on a third logical slot, not an eUICC eSIM. The first disable
+  attempt (modem count 3→2) caused a delayed SystemUI crash and was reverted; safe
+  disable is still open.
+- **[PHH Transsion "Enable DT2W"](docs/ke7-dt2w.md)** — toggles the Novatek touch
+  gesture node only; unrelated to display smoothness and not the cause of the
+  SystemUI crash.
+
+Full measurement notebook: [`docs/android-rendering-bottleneck.md`](docs/android-rendering-bottleneck.md).
+
+---
+
 ## The story in one diagram
 
 ```mermaid

@@ -25,6 +25,10 @@ map of everything else.
 | 12 | [roadmap.md](roadmap.md) | every remaining gap, with the exact method to close it |
 | 13 | [upstream-strategy.md](upstream-strategy.md) | how the port survives future kernels (6.19, 7.x, LTS) |
 | 14 | [legal.md](legal.md) | Ownership, IMEI law, firmware copyright — read before flashing |
+| 15 | [ke7-smoothness-fix.md](ke7-smoothness-fix.md) | **Stock-kernel UI smoothness fix** (serial-console printk flood) + Magisk module |
+| 16 | [ke7-vsim.md](ke7-vsim.md) | The "China Unicom with no SIM" virtual SIM; disable attempt/crash notes |
+| 17 | [ke7-dt2w.md](ke7-dt2w.md) | PHH Transsion DT2W toggle: what it does (touch gesture only) |
+| 18 | [android-rendering-bottleneck.md](android-rendering-bottleneck.md) | Full HWC/composer measurement notebook and root cause |
 
 ## Deep reference (raw research)
 
