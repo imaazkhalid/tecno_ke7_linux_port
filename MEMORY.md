@@ -1066,3 +1066,28 @@ with the new `tools/pack-boot-4.19.py`.
 - Builds: v26 #19 (panic notifier, 0x6e000000 works), v27 #20 (die notifier),
   v28 #21 (ccci fix; heartbeat now reaches hb12 ~1.39 s), v29 (#22 building,
   led191 fix).
+
+### v31-v34: cpufreq late_initcall hang (2026-12-28 10:2x)
+
+- v31 added auto-WDT loop: kernel re-arms TOPRGU WDT (LENGTH 8s, MODE
+  0x22000015 = KEY|EN|EXTEN|AUTO_RESTART bypass-pwk); heartbeat kicks it for
+  first 20 s then stops (or hang stops heartbeat), giving an automatic
+  reset→preloader loop for capture (kernel scratch: alive/initcall/late trace).
+- v31 trace: heartbeat stops at ~2.04 s, last initcall frame =
+  `_mt_cpufreq_pdrv_init` (`cpufreq_v1/src/v2/mtk_cpufreq_main.c`), late_initcall
+  marker never set, no panic/oops → hard hang inside cpufreq init.
+- Important: expdb kernel logs are copied by LK on the NEXT boot after a crash;
+  intercepting preloader with mtkclient before LK runs means the newest boot log
+  is NOT in expdb yet. For fresh logs, let one reset+preloader+LK cycle complete
+  before catching a later preloader.
+- v33 mistake: moved scratch to pstore 0x4d0e0000; that region is `no-map`, so
+  `phys_to_virt` access faulted at boot (`Unable to handle ... ffffffc70d0e0a08`,
+  = scratch+2568); reverted scratch to mapped 0x6e000000. Scratch page has also
+  been observed reading as repeat 32B pattern 30×FF+2×FB via DA peek; trust
+  `ke7_mark` pr_info logs in expdb for progress now.
+- v34 (#29) added `KE7_MARK(n)` = ke7_trace_mark + pr_info("ke7_mark: %lu") in
+  cpufreq_v1/src/v2/mtk_cpufreq_main.c: last printed mark was `ke7_mark: 105`,
+  right before `platform_driver_register(&_mt_cpufreq_pdrv)` → hang is inside
+  platform_driver_register / probe (probe's first stmt is
+  `_mt_cpufreq_get_cpu_level()`). v35 split that call and added marks 199/200
+  around it to see if probe starts. Builds: v34 #29, v35 #30.
