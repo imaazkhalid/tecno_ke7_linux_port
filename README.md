@@ -73,6 +73,8 @@ The Android side got a major smoothness fix and some hardware-behavior notes:
 - **[Stronger vibration](docs/ke7-vibration-strength.md)** — two-byte DTBO tweak
   (`vib_timer` 25→45 ms, `vib_vol` 3.0→3.3 V); Android's vibration intensity
   sliders cannot change amplitude with the HIDL 1.0 vendor vibrator HAL.
+- **[Opaque notification/Quick Settings shade](docs/ke7-qs-transparency.md)** —
+  `settings put system qs_transparency 100` (DerpFest shade opacity).
 - **[Working checkpoint & restore](docs/checkpoint.md)** — full snapshot of the
   DerpFest 14 GSI state (boot/super/userdata/NV + vibration/opaque-shade tweaks +
   restore scripts) on the external drive.

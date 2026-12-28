@@ -32,6 +32,7 @@ map of everything else.
 | 19 | [ke7-wifi-nvram-fix.md](ke7-wifi-nvram-fix.md) | Permanent Wi-Fi NVRAM warning fix (macwifi override) |
 | 20 | [checkpoint.md](checkpoint.md) | Working GSI checkpoint contents + fastbootd/BROM restore |
 | 21 | [ke7-vibration-strength.md](ke7-vibration-strength.md) | Stronger haptics via DTBO (`vib_timer`, vibrator LDO voltage) |
+| 22 | [ke7-qs-transparency.md](ke7-qs-transparency.md) | Opaque notification / Quick Settings shade (`qs_transparency=100`) |
 
 ## Deep reference (raw research)
 
