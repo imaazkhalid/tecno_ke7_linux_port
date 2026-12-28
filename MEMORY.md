@@ -1033,3 +1033,36 @@ with the new `tools/pack-boot-4.19.py`.
   default panic_timeout=1) was flashed and loops with the same ~16 s cycle; during a
   failed mtkclient preloader grab the phone's USB fell into the known descriptor-read
   `-110` latch; the user then pressed Power and it rebooted to bootloader (fastboot).
+
+### 4.19 panic root causes found via persistent scratch (2026-12-28 09:4x)
+
+- **Diagnostic method:** expdb rarely has the current panic text (kernel log is
+  only saved there by log_store_to_emmc/kpd or LK paths). Added to `mtk_wdt.c`:
+  - DTS reserved 4K page `ke7_scratch_memory@6e000000` in `mt6768.dts`
+    (`reserved-memory`), accessed with `phys_to_virt(0x6e000000)` (linear map)
+    + `__flush_dcache_area`. **Do not use `ioremap()` on RAM**: arm64
+    `__ioremap_caller` WARNs (`pfn_valid`) and returns NULL.
+  - `panic_notifier` writes `KE7PANIC1` struct (comm/cpu/pid/msg, 1000 B) at
+    offset 0; `die_notifier` (DIE_OOPS) writes `KE7DIEREG1` (str + pc/lr relative
+    to `_text`, sp/fp/x0..x3) at offset +1024.
+  - Read back in DA: `mtk.py da peek 0x6e000000 0x1000 --filename out`.
+  - Avoid 0x7ffc0000 log_store region (preloader clears it each boot) and
+    0x40000000-0x41f00000 (mtkclient DA load area overwrites log_buf).
+  - **mtkclient caution:** never send non-4-byte data with `da poke ... --registers`
+    (desyncs DA protocol and wedges the session); use plain hex bytes without
+    `--registers` for byte writes.
+- **Panic 1 (fixed in v28 #21):** `Attempted to kill init! exitcode=0x0000000b`
+  (PID 1 SIGSEGV). Fault: `port_smem_init` (`port_smem.c:890`, DEBUG_FOR_CCB)
+  NULL-deref `ccb_ctl->base_ap_view_vir`. Root: `ccci_md_config()` returned early
+  because LK passes `smem_amms_pos_size=0x790000` and weak `amms_cma_allocate()`
+  returns 0 ≠ LK smem 0x78000000; that skipped smem layout init, leaving
+  `md_bank4_noncacheable` NULL. Fix: log mismatch and continue using the
+  LK-provided address (`ccci_modem.c`); NULL-guard `ccb_ctl` in `port_smem_init`.
+- **Panic 2 (found in v28, fixed in v29):** `led191_probe` calls
+  `pinctrl_lookup_state(ERR_PTR)` → NULL/bad deref because
+  `led191_pinctrl_init()` does not return after `IS_ERR(devm_pinctrl_get(...))`
+  (returns -ENODEV when DT lacks led191 pinctrl states). Fix: return `ret`
+  immediately after IS_ERR in `flashlights-led191.c`.
+- Builds: v26 #19 (panic notifier, 0x6e000000 works), v27 #20 (die notifier),
+  v28 #21 (ccci fix; heartbeat now reaches hb12 ~1.39 s), v29 (#22 building,
+  led191 fix).
