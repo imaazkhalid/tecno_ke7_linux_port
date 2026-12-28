@@ -945,3 +945,34 @@ with the new `tools/pack-boot-4.19.py`.
   burning CPU is the main thing blocking fluid 60 fps; the custom 4.19 kernel is the
   path to fix it (evaluate HWC CPU/frame times with the 4.19 display driver once it
   boots; then fix HWC source-side; then newer kernels → Android 16/17).
+
+### v18 test + BROM auto-exit experiments (2026-12-28 06:00–06:25)
+
+- **v18 (`boot-4.19-clang-v18-wdtkick.img`) still resets every ~16 s.** expdb shows
+  `ke7_wdt: early kicker started (WDT_MODE=0x5d LENGTH=0xf000) firmware/android mode=normal`
+  on both logged boots, wdt_status 0x2 (`AP Watchdog`), no `Freeing unused`, no init:
+  the 1 s `WDT_RST` kicker did NOT prevent the resets. Built **v19**
+  (`boot-4.19-clang-v19-wdtdbg.img`) with `ke7_wdt: kick N mode/len/status` prints on
+  the first 8 kicks to see if the timer runs at all.
+- **mtkclient reset/reboot semantics:**
+  - `mtk.py reset` → DA `shutdown(bootmode=0)` = **power off** (phone stays off until
+    USB replug / power press).
+  - Added `mtk.py reboot` (DA `shutdown(bootmode=1)`, "home screen") — also left the
+    phone off on this DA (no USB afterwards).
+  - Added `--registers` to `mtk.py da peek` / `da poke` (XFlash `CUSTOM_READ/WRITEREGISTER`).
+  - `da poke 0x10007014 0x1209 --registers` (WDT_SWRST) reported success but did NOT reset.
+  - `da poke 0x10007004 0x808 --registers` (WDT_LENGTH ~1 s) + `da poke 0x10007000
+    0x22000001 --registers` (WDT_EN, no AUTO_RESTART) DID cause a reset out of BROM,
+    but LK treated it as plain `BR_WDT` (boot reason 3) → **KERNEL_POWER_OFF_CHARGING_BOOT
+    (mode 8)** → Android charger screen (USB 0e8d:20ff "TrebleDroid with GApps", HID
+    interface), which stays there until a Power press. Phone is NOT off in that state.
+  - **Next time:** arm WDT with `AUTO_RESTART` (0x10) + `EXTEN` (0x04) set —
+    `da poke 0x10007004 0x808 --registers`, then `da poke 0x10007000 0x22000015 --registers`
+    — so the reset reason becomes `BR_WDT_BY_PASS_PWK` (4) and LK `is_force_boot` forces
+    **Normal Boot** instead of charger mode. Then the phone reboots itself straight into
+    Android from BROM (no unplug/power press needed).
+- `/sys/bus/usb/devices/3-4` reveals state: 0e8d:2000 = Preloader, 0e8d:0003 = BROM/DA,
+  0e8d:201c = normal Android gadget w/ adb, 0e8d:20ff = Android charger mode (HID).
+- LK boot reason enum (`platform/mt6768/include/platform/boot_mode.h`):
+  0 power key, 1 USB, 2 RTC, 3 WDT, 4 WDT_BY_PASS_PWK, 8? kernel panic…; boot mode 0
+  NORMAL, 8 KERNEL_POWER_OFF_CHARGING.
