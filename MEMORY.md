@@ -911,3 +911,37 @@ with the new `tools/pack-boot-4.19.py`.
 - Roadmap confirmed by user: after 4.19 boots → try even newer kernels (as new as
   possible for this device) → fix the HWComposer bottleneck from source → bring up
   newer Android (16/17).
+
+### v16–v18 WDT / charger-mode findings (2026-12-28 05:30–06:00)
+
+- **`boot-4.19-clang-v16-wdt.img`** (early `WDT_MODE` clear of bit0 only, 0x5d→0x5c):
+  the 4.19 kernel got **into Android userspace** (on a charger-mode boot):
+  `Freeing unused kernel memory: 4352K` → `magiskinit: First Stage Init` → init mounts
+  vendor(dm-0)/system(dm-1), loads SELinux, parses all rc files, starts ueventd/logd/
+  lmkd/servicemanager/hwservicemanager/surfaceflinger/audioserver… However normal-mode
+  boots still reset every ~15 s with preloader `[pmic_check_rst] AP Watchdog` /
+  `RAM_CONSOLE wdt_status 0x2` (RE_BOOT_BY_WDT_SW).
+- **LK charging-mode boot discovered:** `ke7_dt` debug print (v17) + LK log show
+  `lk boot mode = 8, boot reason = 3` → `/firmware/android/mode = "charger"` (init does
+  `on charger` → `class_start charger`, never `late-init`), while normal boot is
+  `lk boot mode = 0, boot reason = 4` → mode `normal`. Verified working 4.14 Android:
+  `getprop ro.bootmode = normal`, DT `/proc/device-tree/firmware/android/mode = normal`,
+  no userspace charger process. (Charger-mode boots also exist on 4.14; charger app
+  handles them. Not itself the bug.)
+- **`boot-4.19-clang-v17-nowdt.img`** (wrote WDT_MODE=0x0 fully + mtk_wdt_probe returns
+  -ENODEV + ke7_dt print): no `Freeing unused`, no init/magiskinit in expdb; both logs
+  stop around ccci init and reset still happens every ~15 s. **Clearing WDT_MODE does not
+  stop the hardware resets** (likely ATF/secure side re-arms or ignores it).
+- **`boot-4.19-clang-v18-wdtkick.img`** (current, flashed via mtkclient BROM because
+  phone was in BROM after expdb dump): instead of disabling, `early_initcall
+  ke7_boot_wdt_kicker` sets WDT_LENGTH to 30 s and starts a 1 s timer writing
+  `WDT_RST=0x1971`; `mtk_wdt_probe` still returns -ENODEV for bring-up. Also logs
+  `/firmware/android` mode. Built `gz=11,047,869 B`, `image_size=30.21 MiB`.
+  **Awaiting power-on test.**
+- Investigated `/firmware/android`/`ro.bootmode`: `ro.bootmode` comes from
+  `ro.boot.mode` = DT file `/proc/device-tree/firmware/android/mode` (LK sets it from
+  `g_boot_mode` in `platform/mt6768/atags.c:target_fdt_firmware`).
+- **HwComposer is now the user's top priority:** the vendor `composer@2.1-service`
+  burning CPU is the main thing blocking fluid 60 fps; the custom 4.19 kernel is the
+  path to fix it (evaluate HWC CPU/frame times with the 4.19 display driver once it
+  boots; then fix HWC source-side; then newer kernels → Android 16/17).
