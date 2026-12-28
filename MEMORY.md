@@ -887,3 +887,27 @@ with the new `tools/pack-boot-4.19.py`.
   and verifies header diffs vs `flash_images/boot_magisk31.img`.
 - Extracted 4.19 kernel console text: `/tmp/opencode/v15_s0_kernel.txt`; raw expdb:
   `/tmp/opencode/expdb_v15.bin`.
+
+### UI smoothness fixes persistence verified (2026-12-28 05:28)
+
+- Previous `/data/adb/service.d/99-ke7-ui-smooth.sh` did launch (Magisk log
+  `service.d: exec [99-ke7-ui-smooth.sh]`) but its `service call SurfaceFlinger 1008 i32 1`
+  was NOT in effect at the next check: `service call SurfaceFlinger 1010` returned
+  `mDebugDisableHWC=0`. On this GSI SurfaceFlinger can be absent/restarted around boot
+  (observed `Service SurfaceFlinger does not exist` during a reboot), so a single early
+  call is unreliable.
+- New robust script (`tools/ke7-ui-smooth.service.sh`, installed as
+  `/data/adb/service.d/99-ke7-ui-smooth.sh`, root:root 0755, logs to
+  `/data/local/tmp/ke7-ui-smooth.log`): waits for `sys.boot_completed`, re-applies
+  global settings (disable_window_blurs=1, animation scales 0.5, secure_frp_mode=0),
+  props (`debug.sf.disable_backpressure=1`, `persist.sys.phh.mtk_ged_kpi=1`, RIL log
+  tags S), `logcat -G 256K`, and calls SF transaction `1008 i32 1` (force GPU
+  composition = disable HW overlays) every 5 s for the first 3 minutes, logging
+  readback via transaction `1010` (last int32 of parcel = mDebugDisableHWC).
+- **Verified across a full reboot** (safe path: `adb reboot bootloader` →
+  `fastboot reboot`, ADB back in 72 s): Magisk executed the script at 05:28:22; after
+  `boot_completed` try=0 succeeded (`Parcel(NULL)`), readback 1010 = 1. Settings still
+  blurs=1, animations 0.5, frp=0; props bp=1, ged=1, rmc=S.
+- Roadmap confirmed by user: after 4.19 boots → try even newer kernels (as new as
+  possible for this device) → fix the HWComposer bottleneck from source → bring up
+  newer Android (16/17).
