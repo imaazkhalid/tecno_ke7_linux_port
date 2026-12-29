@@ -114,6 +114,55 @@ it Android-capable means either finishing a full open-vendor stack (extreme effo
 or using it only as the Linux host for Waydroid/containers after the missing drivers
 work.
 
+### 2.4 Why port 4.19 rather than go straight to a 6.x/7.x Android kernel?
+
+This is not a version-number shortcut; it is a choice of **which driver/vendor
+stack is compatible**:
+
+- **What the 4.19 port is:** `downstream-src/` is LineageOS'
+  `android_kernel_xiaomi_mt6768` tree (`lineage-24.0`, Linux **4.19.325**). It
+  already contains the MediaTek vendor drivers (display/HWC, GPU, audio, camera,
+  Wi-Fi/Bluetooth/CONNSYS, CCCI/modem, SCP, TEE, thermal, PMIC, etc.) and
+  MT6768-family board support. It is an **Android vendor kernel**, just a newer
+  downstream base than stock 4.14. Our remaining work is board bring-up (currently
+  the cpufreq late-init hang at mark 107), not writing all of Android's hardware
+  stack from scratch. MT6768-family phones (Redmi 9/Note 9, `lancelot`/`merlinx`)
+  ship official LineageOS 23.2/24.0 (Android 16/17) on maintained **4.19** trees
+  with backported BPF/netd/kernel fixes.
+- **Why a 6.x/7.x "Android kernel" is much harder here:**
+  1. **GKI/Android Common Kernels are not generic hardware kernels.** GKI
+     (kernel 5.10+ for Android 12+ launches) contains generic core code plus a
+     stable KMI, **not** MT6768 clocks/PMIC/display/DSI panel/GPU/ISP/CCCI/CONNSYS/
+     SCP/TEE drivers. Those are delivered as vendor kernel modules built against
+     one specific GKI KMI by the SoC vendor. No MTK GKI modules exist for MT6768,
+     and the 4.14 vendor modules cannot be loaded into a 6.x/7.x kernel.
+  2. **Stock Android 10 vendor HALs need the vendor kernel interfaces.** Even if
+     we replaced the kernel with mainline 6.18 or an ACK 6.x/7.x, stock `/vendor`
+     HALs still issue MTK-specific ioctls/sysfs/device nodes (`mtkfb`, ION,
+     `wmt`/CONNSYS, CCCI, SCP, TEE, MTK power/thermal, etc.). We would need a new
+     open vendor stack (Mesa/Panfrost, drm_hwcomposer, minigbm, AIDL audio/sensors/
+     radio/camera/health, SELinux/VINTF policy) — the open-vendor work on other
+     phones took years and still often lacks RIL/camera.
+  3. **The mainline 6.18 port is a desktop kernel, not an Android kernel.** Its
+     current config has no binder, SELinux, dm-verity, F2FS or DMA-BUF heaps;
+     `DRM_MEDIATEK` is off (SimpleFB only); Wi-Fi/BT, modem, audio, sensors, camera
+     and fingerprint are missing or work-in-progress. Porting all missing drivers
+     to mainline/GKI is a multi-year SoC-enablement project with no MT6768
+     precedent — much larger than finishing 4.19 board bring-up.
+  4. **Boot/partition format and ABI expectations** differ: GKI boot images and
+     vendor_boot/vendor_dlkm layouts don't match a 2020 non-GKI MTK device; GKI
+     requires vendor module signing/KMI matching and is aimed at Android 12+
+     launch devices, not pre-GKI Android 10 hardware.
+  5. **Not enough payoff for Android 16/17 GSIs:** 4.19 is still below AOSP's
+     unpatched `netbpfload` floors (5.4/5.10/5.15), so 4.19 also needs community
+     BPF/backports (already present in the LineageOS 4.19 trees). Going to 6.x
+     removes that BPF issue but replaces it with the far larger driver/HAL problem.
+- **When 6.x/7.x would make sense:** only as a long-term **mainline Linux**
+  project (finish DRM/DSI panel, Panfrost, Wi-Fi/BT CONNSYS, audio, modem CCCI,
+  sensors, then possibly Waydroid or a new open Android vendor). If the immediate
+  goal is newer Android with working camera/RIL/Wi-Fi/sensors, 4.19 is the
+  realistic Android kernel path; 6.18 remains the separate Linux desktop path.
+
 ---
 
 ## 3. Other options for newer Android
