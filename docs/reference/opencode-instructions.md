@@ -33,7 +33,7 @@ Repo root: `/run/media/mk/Backup/Documents/tecno_ke7_linux_port` (external drive
 | Linux port backup (full) | `backup/arch_state_20261025/` — `rootfs.tar.zst` (673 pkgs), `esp.tar.zst`, `mmcblk0p1..p36/p40/p41/p42.bin`, `gpt_primary.bin`, `mmcblk0boot0/1.bin` |
 | Rooted Android boot set | `backup/known-good-rooted-20261031-124522/` — boot, recovery, vbmeta×3, misc, seccfg, boot_para, proinfo, NV |
 | Android full image | `backup/android-full-20261031-132104/` — `super.img.zst`, `userdata.img.zst` |
-| Firmware (local) | V060 full package `firmware/stock/Tecno Spark 6 (KE7-H693GHIJKM-Q-GL-200617V060)_MobileGuru4.com/` + helpers `firmware/stock/bin/`; V472→V478 OTA `firmware/ota/V472-to-V478_OTA.zip`. **V478 `firmware/stock_retail/...` is not on disk** — see `docs/workspace.md` §5 and `docs/firmware.md` |
+| Firmware (local) | V478 factory component set `firmware/stock_retail/KE7-H693HJKM-Q-GL-220729V478(MobiFirmware.com)/` + `firmware/stock_retail/bin/` (15/15 manifest images verified via `tools/verify_firmware.sh`; factory `super.img`/`super.raw` not downloaded — `flash_retail.sh` needs it); V060 full `firmware/stock/...` + helpers (auto raw super); V472→V478 OTA `firmware/ota/...`. Details: `firmware/stock_retail/README.md`, `docs/firmware.md`, `docs/workspace.md` §5 |
 | U-Boot images | repo root `u-boot*.img`, `boot-uboot*.img` (already 32 MiB `ANDROID!` images) |
 | Flash helpers | `tools/` — `brom-flash-one.sh`, `boot-to-linux.sh`, `boot-to-android.sh`, `boot-watch.sh`, `usb-watch.sh` |
 | Kernel source / DTS | `linux/`, DTS `linux/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts` |

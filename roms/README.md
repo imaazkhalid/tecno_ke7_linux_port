@@ -12,6 +12,9 @@ is never filled.
   - Why: TrebleDroid's device guide for Tecno Spark 6 / KE7 specifically recommends
     the DerpFest QPR1 Feb patch build; camera, Wi-Fi, SIM/VoLTE, fingerprint, BT
     all reported working on this exact model.
+  - Canonical stored copy is the `.xz` above (SHA-256 verified against
+    `.img.xz.sha256`). Decompress on demand with `xz -dk` before flashing; derived
+    `.img` / `.sparse.img` copies were removed on 2026-12-29 to save space.
   - Flash: `../tools/flash-gsi-ke7.sh <decompressed .img>` from fastbootd.
   - Restore: `../tools/restore-android-after-gsi.sh` from fastbootd.
   - Status (2026-12-27): **booted and verified** — Wi-Fi, camera, fingerprint HAL,

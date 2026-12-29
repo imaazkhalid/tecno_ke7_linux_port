@@ -9,13 +9,21 @@
 
 ---
 
-> **Local workspace copies (2026-12-29):** the full **V060** MobileGuru4 package is
-> unpacked under `firmware/stock/Tecno Spark 6 (KE7-H693GHIJKM-Q-GL-200617V060)_MobileGuru4.com/`
-> with helpers in `firmware/stock/bin/`; the incremental **V472→V478 OTA**
-> is at `firmware/ota/V472-to-V478_OTA.zip`. The full **V478** retail archive
-> referenced by this page (`firmware/stock_retail/...`) is **not currently
-> present** on the external drive, and `firmware/stock/super.raw` is generated
-> on demand by `tools/flash_stock.sh` from the sparse V060 `super.img`.
+> **Local workspace copies (updated 2026-12-29):**
+> - **V478 factory component set** recovered from the MobiFirmware zip into
+>   `firmware/stock_retail/KE7-H693HJKM-Q-GL-220729V478(MobiFirmware.com)/` with
+>   the space-free `firmware/stock_retail/bin/` symlink farm. `tools/verify_firmware.sh`
+>   passes **15/15** manifest files (boot/recovery/dtbo/lk/md1img/scp/sspm/spmfw/
+>   tee/vbmeta*/logo + raw `cache.raw`/`tranfs.raw`; `zero4m.bin` helper also
+>   present). The 2.93 GB factory `super.img` sparse container itself was not
+>   downloaded (mirror throttled); `firmware/stock_retail/super.raw` is therefore
+>   absent and `tools/flash_retail.sh` stops with a message until one is supplied.
+>   See `firmware/stock_retail/README.md`.
+> - **V060 full package** unpacked under
+>   `firmware/stock/Tecno Spark 6 (KE7-H693GHIJKM-Q-GL-200617V060)_MobileGuru4.com/`
+>   with helpers in `firmware/stock/bin/`; `tools/flash_stock.sh` converts its
+>   sparse `super.img` to `firmware/stock/super.raw` on demand.
+> - **V472→V478 OTA** at `firmware/ota/V472-to-V478_OTA.zip`.
 
 ## 1. Exact build
 
@@ -65,6 +73,12 @@ Verify your download before flashing:
 | `cache.raw` | 314,572,800 | `021dbf8b3a14bbf1f0fed8ea110afceca8b73096faa858cf229509627239a489` | `cache` |
 | `tranfs.raw` | 314,572,800 | `f8f7c35b804aad36c83a10c351985b05c2e99f276b89e46b3e31d6f031cce526` | `tranfs` |
 | `zero4m.bin` | 4,194,304 | `bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8` | helper (zeros) |
+
+> **Local V478 `super` caveat:** the factory V478 `super.img` (2.93 GB sparse
+> container in the MobiFirmware zip) is not stored locally. The
+> `backup/android-full-.../super.img.zst` backup decompresses to md5
+> `3ae24dec17b31d52a57ad4ae3177e4d2`, not the `70d553eb...` factory `super.raw`
+> md5 recorded in the project log; verify before using it for a stock flash.
 
 A full flash also needs the **`super`** image (the dynamic-partition container with
 `system`, `vendor`, `product`). It is large and comes as `super.img`/`super.raw` in

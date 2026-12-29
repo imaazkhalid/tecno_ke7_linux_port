@@ -13,7 +13,7 @@ risking that checkpoint.
 | Asset | State | Where |
 |---|---|---|
 | Android 14 DerpFest GSI on stock **4.14** | **Daily-driver, hardware working** (camera, Wi-Fi, BT, RIL, fingerprint, sensors, audio); smooth after printk fix | Phone; `backup/checkpoint-...-20261228/` |
-| Stock Android 10 firmware | V060 full SP Flash package unpacked; V472→V478 incremental OTA zip | `firmware/stock/`, `firmware/ota/` |
+| Stock Android 10 firmware | V060 full SP Flash package; V478 factory component set (15/15 verified; factory super.img not downloaded); V472→V478 OTA | `firmware/stock/`, `firmware/stock_retail/`, `firmware/ota/` |
 | Mainline **Linux 6.18** port | Boots Arch Linux ARM + Phosh via LK → U-Boot → systemd-boot; SimpleFB, touch, USB gadget, charging work; **archived, not currently flashed** | `linux/`, `u-boot/`, `patches/`, `configs/`, `dts/`, `backup/arch_state_20261025/` |
 | Vendor **4.19.325** kernel (LineageOS `lineage-24.0` MT6768 tree) | Builds; parked at v46: reaches kernel init, hangs in cpufreq late init before init/userspace | `downstream-src/`, `out-4.19/`, `out-4.19-clang/`, `flash_images/boot-4.19-*` |
 | GSI tooling / backups | `flash-gsi-ke7.sh`, `restore-checkpoint.sh`, image + checkpoint backups | `tools/`, `roms/`, `backup/` |

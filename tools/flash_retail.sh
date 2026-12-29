@@ -9,14 +9,20 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 B="$REPO/firmware/stock_retail/bin"
+SUPER_RAW="$REPO/firmware/stock_retail/super.raw"
 M=(mtk-venv/bin/python mtkclient/mtk.py)
 
 cd "$REPO"
-for f in super.raw boot.img recovery.img md1img.img dtbo.img logo.bin tee.img \
+for f in boot.img recovery.img md1img.img dtbo.img logo.bin tee.img \
          scp.img sspm.img spmfw.img vbmeta.img vbmeta_system.img \
          vbmeta_vendor.img cache.raw tranfs.raw zero4m.bin; do
     [ -e "$B/$f" ] || { echo "missing $B/$f"; exit 1; }
 done
+[ -e "$SUPER_RAW" ] || {
+    echo "missing $SUPER_RAW"
+    echo "(factory V478 super.img sparse container is not downloaded; see docs/firmware.md / firmware/stock_retail/README.md)"
+    exit 1
+}
 
 echo "== pre-flight: BROM + GPT =="
 ok=0
@@ -29,7 +35,7 @@ grep -qi "userdata" firmware/device_gpt_before_retail.txt || {
     echo "!! no userdata partition"; exit 1; }
 
 echo "== writing retail 220729V478 =="
-CMD="w super $B/super.raw"
+CMD="w super $SUPER_RAW"
 CMD="$CMD;w boot $B/boot.img"
 CMD="$CMD;w recovery $B/recovery.img"
 CMD="$CMD;w md1img $B/md1img.img"

@@ -1335,8 +1335,43 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
   `firmware/stock/super.raw` on demand; `tools/{brom_listen,brom_recover,fastboot_recover}.sh`
   no longer hard-code `/home/mk/Documents/...`, fixed misc path/fastboot path and
   missing recovery guard; venv shebangs/pyvenv/pth rewritten to external-drive path.
-- **Still missing / caveats:** V478 full retail package (`firmware/stock_retail/...`)
-  is not on disk (only V060 full + V472→V478 OTA); `ke7_dump` git index mismatched
-  (leave read-only); huge duplicates left untouched (roms images, flash_images
-  iterations, root U-Boot images, overlapping backups) as listed in docs/workspace.md.
+- **Gaps status:** fixed 2026-12-29 in §23 (V478 component set restored 15/15
+  verified; `ke7_dump` full clean checkout; duplicates deduped/removed). Remaining
+  caveats: factory V478 `super.img` itself not downloaded; full checkpoint restore
+  test still pending; historical 4.19 `flash_images` iterations kept.
 - **Phone untouched today:** still on Android 14 DerpFest checkpoint; no flashes/reboots.
+
+## 23. Known-gaps cleanup (2026-12-29, second pass)
+
+- **V478 components restored:** recovered the MobiFirmware V478 package link via
+  headless-Xvfb Chrome CDP (server 302/Cloudflare check solved; direct
+  `download1584.mediafire.com` URL), fetched the two non-`super` zip ranges
+  (97.5 MiB of 3,031,671,724 B zip) and extracted all non-`super.img` entries into
+  `firmware/stock_retail/KE7-H693HJKM-Q-GL-220729V478(MobiFirmware.com)/`.
+  `cache.img`/`tranfs.img` expanded via `tools/simg2raw.py` to
+  `firmware/stock_retail/{cache,tranfs}.raw`; `zero4m.bin` created; `bin/` symlink
+  farm rebuilt. `./tools/verify_firmware.sh` → **15/15 ok, exit 0** (boot, recovery,
+  dtbo, lk, md1img, scp, sspm, spmfw, tee, vbmeta×3, logo, cache.raw, tranfs.raw).
+  Extracted folder also has APDB/MDDB/scatter/PGPT/super_empty/preloaders/tkv/
+  userdata/boot-adb. Factory `super.img` sparse container (2,929,453,356 B in zip;
+  mirror ~0.32 MiB/s ≈ 2.5 h) not downloaded; `firmware/stock_retail/super.raw`
+  absent and `tools/flash_retail.sh` now checks it explicitly (removed dangling
+  bin/super.raw + super.img.zst symlink). `firmware/stock_retail/README.md`
+  records provenance/caveat. Note `backup/android-full-.../super.img.zst`
+  decompresses to md5 `3ae24dec...`, NOT factory V478 raw md5 `70d553eb...`; do not
+  treat it as factory V478 super without investigation.
+- **ke7_dump fixed:** `GIT_LFS_SKIP_SMUDGE=1 git -C ke7_dump -c filter.lfs... reset
+  --hard HEAD` materialized full 6,196-file/2.7G checkout; persisted local
+  `filter.lfs.process=''`, `smudge=''`, `clean=''`, `required=false` in
+  `ke7_dump/.git/config` (git-lfs not installed) so `git status --porcelain` = 0.
+- **Duplicates cleaned:** `roms/` derived `.img` (4.6G) + `.sparse.img` (4.6G) +
+  zero `.img.xz.lock` deleted (canonical `.xz` hash verified; 11G→1.8G); root
+  `u-boot-raw-dtb.img`↔`u-boot-raw.img` and `u-boot-sd-short.img`↔
+  `u-boot-sd-nofooter.img` hardlinked (64 MiB saved); `backup/` hardlink-deduped
+  excluding checkpoint: 36 groups, **1,267.6 MiB reclaimed**; re-verified
+  `android-all` manifest OK and checkpoint manifest **68/68 OK**. Historical 4.19
+  iterations in `flash_images/` left intact (referenced by logs).
+- **Docs/tools synced:** `docs/firmware.md`, `docs/workspace.md` (this file pointer),
+  `docs/reference/opencode-instructions.md`, `docs/options-newer-android.md`,
+  `roms/README.md`, `tools/flash_retail.sh` updated; commit pushed to origin/main.
+- **Phone untouched:** still Android 14 DerpFest checkpoint; no flashing/reboots.
