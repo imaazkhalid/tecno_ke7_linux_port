@@ -175,3 +175,17 @@ sha256sum /tmp/boot_now.bin backup/arch_state_20261025/mmcblk0p30.bin
 - **Current phone:** Android 14 DerpFest GSI on stock 4.14 (working checkpoint); mainline Linux 6.18 Arch port is archived in `backup/arch_state_20261025/`; 4.19.325 port is parked (`downstream-src/`, `out-4.19*/`).
 - **Options / mainline-for-Android analysis:** `docs/options-newer-android.md`. Key point: mainline 6.18 cannot replace the stock 4.14 vendor kernel for Android GSIs — it lacks binder/SELinux/DMABUF-heaps/dm-verity/F2FS config and common MTK HAL-driver interfaces; stock vendor HALs need the vendor kernel. Best next newer-Android experiment is an Android 16 QPR2 EXT4 TrebleDroid GSI on stock 4.14; 4.19 port is the longer-term kernel path; mainline stays Linux (Waydroid only after DRM/GPU/binder/Wi-Fi work).
 - **Mainline artifacts synced to repo:** `patches/linux/0001..0011`, `patches/u-boot/0001..0005` (verified apply clean vs fork bases, see `patches/README.md`), `dts/mainline-mt6768-tecno-ke7.dts`, `configs/linux-6.18-ke7.config`, `configs/ke7_defconfig`, `configs/u-boot-ke7.config`.
+
+## 4. 4.19.325 bring-up state (2026-12-29) — read MEMORY.md §24 first
+- v68 fixed FBE (`init_user0` works); Android 14 reaches SurfaceFlinger but SF
+  aborts (gralloc/binder invalid fd -1). v70 fixed v69 `mt_usb_get_property`
+  NULL-tcpc crash and changed charger/USB config, but v70 black-screens and USB
+  enumeration stopped on warm resets; see MEMORY.md §24.
+- Capture must use the preloader-first mtkclient flow; direct initial BROM catch
+  lost the session during DA upload. `Preloader.init()` deletes `.state` in repo
+  root, which breaks reattaching to DA for `brom-reboot-normal.sh`/`da` commands.
+  Do not commit `.state`/`hwparam.json`; one USB poller only.
+- Kernel logbuf physical address varies with build size: compute
+  `0x40080000 + (__log_buf - _text)` from `out-4.19-clang/System.map`; do not
+  reuse old 0x41958654. Scratch is always 0x6e000000. Build/rollback commands and
+  full FBE details are in MEMORY.md §24.

@@ -1375,3 +1375,223 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
   `docs/reference/opencode-instructions.md`, `docs/options-newer-android.md`,
   `roms/README.md`, `tools/flash_retail.sh` updated; commit pushed to origin/main.
 - **Phone untouched:** still Android 14 DerpFest checkpoint; no flashing/reboots.
+
+
+## 24. 4.19.325 downstream bring-up, FBE fix, USB/charger work (2026-12-29)
+
+> **Do not rely on chat history/compaction for this section.**  This is the durable
+> state after v47-v70.  The Android 14 DerpFest checkpoint and `boot_magisk31.img`
+> remain the restore path; user data/super/vbmeta were not modified by these tests.
+
+### 24.1 Kernel path and build
+
+- Working tree: `downstream-src/` = LineageOS `android_kernel_xiaomi_mt6768` 4.19.325
+  (`lineage-24.0`), build dir `out-4.19-clang/`.
+- Build (PATH needs clang-r416183b/bin):
+  ```
+  export PATH="$PWD/tools/clang-r416183b/bin:$PATH"
+  make -C downstream-src O="$PWD/out-4.19-clang" ARCH=arm64 \
+    CROSS_COMPILE=aarch64-linux-gnu- CC=clang LD=ld.lld AR=llvm-ar \
+    NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+    HOSTCC=gcc HOSTLD=ld HOSTAR=ar -j$(nproc) Image.gz-dtb
+  python3 tools/pack-boot-4.19.py \
+    out-4.19-clang/arch/arm64/boot/Image.gz-dtb \
+    out-4.19/magisk31_unpack/ramdisk \
+    out-4.19-clang/arch/arm64/boot/dts/mediatek/mt6768.dtb \
+    flash_images/boot-4.19-clang-vNN-name.img
+  ```
+- Boot partition sector `1157120` (65536 sectors); misc sector `610576`
+  (`/tmp/opencode/zero_misc.bin`, 6,152,192 bytes) is zeroed before test boot.
+- Stock fallback: `flash_images/boot_magisk31.img` (verified boot Android 14 GSI,
+  ADB + `/data`).
+- **Kernel log buf address changes with kernel image size.** Old hard-coded
+  `0x41958654` worked for v68 only. For v69/v70 use
+  `0x40080000 + (__log_buf - _text)` from `out-4.19-clang/System.map`
+  (`__log_buf=0xffffff801165aaac`, `_text=0xffffff8010080000` -> physical
+  `0x4165aaac`). Peek length 2 MiB (`CONFIG_LOG_BUF_SHIFT=21`). Never blindly reuse
+  an old build's log address. Scratch page remains `0x6e000000` (4 KiB).
+
+### 24.2 v47-v67 progress (FBE/TEEI)
+
+- v47-v61: fixed EEM (force `det->real_vboot = det->VBOOT` after bounded polling
+  because `cpuhvfs_get_cur_volt` returns invalid `0x68db6c` when SSPM skipped),
+  LED NULL guards, F2FS `tran_gc` mount option ignore, quiet console, F2FS `/data`
+  mount, late-fs/post-fs-data reached.
+- TEEI: stock KE7 is TEEI 300/uTos 2.8.0 (`CONFIG_MICROTRUST_TEE_VERSION="300"`).
+  Ported TEEI 300 from begonia10 to `drivers/tee/teei/300/`; skip generic
+  `drivers/tee/tee.o` when Microtrust enabled (duplicate `tee_*` symbols).
+  Vendor `teei_daemon` ABI requires `MAX_DRV_UUIDS=20`
+  (`TEEI_CONFIG_IOCTL_INIT_TEEI == 0xc29c5403`, 668-byte `struct init_param`).
+  TEEI buffers must be `GFP_DMA32` (GFP_DMA maps ZONE_NORMAL because CONFIG_ZONE_DMA
+  off); top-level 300/Makefile adds `-D UT_DMA_ZONE`. DEVAPC violations disappeared.
+  v64: TEEI loads all driver TAs, Keymaster km4 TA loads, `vdc cryptfs
+  enablefilecrypto` exits 0.
+- **FBE/HIE root cause:** stock 4.14 used MediaTek HIE for F2FS with
+  `FSCRYPT_POLICY_FLAG_IV_INO_LBLK_32`: files normally use raw master key directly
+  (not per-file software `derive_key_aes`), HIE IV is per **512-byte eMMC sector**
+  with DUN = low32(((ino << 32) | sector_index) + ci_hashed_info) (if 0 -> ~x),
+  stored low64 with high32=0, increments per sector. Stock `CONFIG_MTK_EMMC_HW_CQ=y`,
+  QCHI data unit size 512B.
+- Attempt v65 forcing legacy session-keyring path (`FS_IOC_ADD_ENCRYPTION_KEY` ->
+  `-ENOTTY`) NULL-deref panicked in `init_crypt_info_for_hie`; reverted.
+- v66/v67 added raw-master-key path in `fs/crypto/keysetup_v1.c` and HIE IV formula
+  in `fs/crypto/crypto.c`; v67 decrypted `version` but `secdiscardable` (16 KB) was
+  still wrong, causing `Keymaster ParseKeyBlob: appid compare failed` and
+  `vdc: cryptfs init_user0 Failed`.
+- **v68 fix (`boot-4.19-clang-v68-hie512.img`):** in `fs/crypto/crypto.c`
+  `fscrypt_crypt_block()` splits regular F2FS v1 IV_INO_LBLK_32 data into
+  512-byte (`1 << bz_bits`, usually 512) XTS requests, computing the HIE sector IV
+  per chunk. Result: **`init_user0` succeeds, userdata decrypts, Android 14 boots
+  to zygote/Android userland**.
+
+### 24.3 v68 new blocker: SurfaceFlinger crash loop
+
+- Kernel log v68 (`/tmp/opencode/v68_logbuf.bin`): Android services start,
+  `surfaceflinger` starts, then repeated:
+  - `servicemanager: Could not find android.hardware.graphics.composer3.IComposer/default`
+  - `servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default`
+  - `binder: 995:995 got transaction with invalid fd, -1` (twice per attempt)
+  - `binder: 995:995 transaction failed 29201/-9 size 172-32` (BR_FAILED_REPLY)
+  - `init: Service 'surfaceflinger' ... received signal 6`; zygote restart loop.
+- PID 995 = `vendor.gralloc-2-0`; it returns a binder reply with fd -1 (likely ION
+  allocation/dmabuf failure or gralloc bug). Need logcat/tombstone to see gralloc
+  error. This is not yet fixed. Stock 4.14+same GSI/HAL works.
+- Stock fallback was flashed during this test and verified; later v69/v70 were
+  flashed again.
+
+### 24.4 v69/v70 USB/charger changes and regression
+
+- Goal: make USB/ADB work under 4.19 so logcat/tombstones can be pulled.
+- Found: `init.mt6768.usb.rc` / USB HAL (`android.hardware.usb@1.1-service-mediatek`)
+  scans `/sys/class/dual_role_usb/`. 4.19 tree lacks legacy `class-dual-role`
+  interface; stock KE7 (4.14) also did **not** use MT6370/Type-C/TCPC (stock config
+  has `CONFIG_MTK_USB_TYPEC` off, `CONFIG_TCPC_CLASS` off, `CONFIG_CHARGER_RT9470D=y`;
+  KE7 DTS has `rt-swchg@53` on **i2c5** with intr GPIO 9, not lancelot's i2c7/GPIO42).
+- v69 changes:
+  - Added `include/linux/usb/class-dual-role.h`, `drivers/usb/phy/class-dual-role.c`,
+    Kconfig `DUAL_ROLE_USB_INTF`, build in `drivers/usb/phy/Makefile`;
+    added `mtk_dual_role.o` to `drivers/misc/mediatek/usb20/Makefile` and
+    `struct dual_role_phy_instance *dr_usb` to `struct musb` in `musb_core.h`.
+  - Config: `CONFIG_DUAL_ROLE_USB_INTF=y`, `CONFIG_CHARGER_RT9471=y`,
+    `CONFIG_MTK_USB_TYPEC=n`, `CONFIG_TCPC_CLASS=n`, `CONFIG_TCPC_WUSB3801=n`.
+  - DTS: removed `#include "mediatek/rt9471.dtsi"` (lancelot i2c7 node), added
+    KE7 `rt-swchg@53` child to i2c5 (`rt,intr_gpio=<&pio 9 0>`,
+    `rt,intr_gpio_num=<9>`, `led_ctl_gpio=<&pio 165 0>`, child `rt9471` with
+    `chg_name="primary_chg"`, `ichg=1500000`, etc.);
+    `extcon_usb` `charger = <&mt_charger>`.
+  - `extcon-mtk-usb.c`: for non-TCPC get `charger` supply with
+    `power_supply_get_by_name("charger")`; notifier uses
+    `POWER_SUPPLY_PROP_USB_TYPE` + SDP/CDP instead of `TYPE`.
+  - `mtk_chg_type_det.c`: unconditionally `power_supply_changed(mtk_chg->chg_psy)`.
+  - `rt9471.c`: include `<mt-plat/v1/charger_class.h>` / `charger_type.h` to build.
+  - WDT: `ke7_wdt_thread` now reloads WDT indefinitely (removed 120 s cutoff) and
+    only prints heartbeat for n<10 or n%600==0.
+- v69 crash: die scratch `KE7DIEREG1` at `mt_usb_get_property+0xe8`; x0=-EINVAL;
+  cause: `tcpc = tcpc_dev_get_by_name("type_c_port0")` NULL when TCPC_CLASS off,
+  then `POWER_SUPPLY_PROP_TYPEC_MODE` dereferenced `tcpc->ops` during power-supply
+  uevent. Fixed in v70 (`if (tcpc && tcpc->ops && tcpc->ops->get_mode)` and
+  `typec_mode = 0` typo fix).
+- **v70 (`boot-4.19-clang-v70-tcpcnull.img`)** flashed; booted to black screen, no
+  USB/ADB, and subsequent warm Power resets produced **zero USB enumeration** on
+  the laptop (journalctl last 0e8d event 16:45:52). A **cold power cycle** later
+  produced BROM `0e8d:0003` at 17:23:25 again. Suspicion: RT9471 BC1.2 detection
+  left USB PHY `RG_USB20_BC11_SW_EN` (via `Charger_Detect_Init/Release` in
+  `mu3phy/mt6768/mtk-phy-asic.c`) or charger mux latched across warm resets; do
+  not assume v70's charger/USB change is correct. If reverting to stock config for
+  4.19 USB bring-up, revisit this carefully and log v70 kernel log first.
+- **mtkclient local patch/source state:** during debugging we modified
+  `mtkclient/mtkclient/Library/Port.py` `run_handshake` (several experiments,
+  including a filter to ignore initial BROM) and restored the known-good
+  handshake (`retries=5`, preliminary `0xa0` for non-BROM pids, flush input,
+  accept complement or same-byte echo, timeout=500). Working tree also has prior
+  local patches: `mtk.py` (`reboot`, da peek/poke `--registers`), `mtk_da_handler`,
+  `xflash`, `usblib` etc; saved reference is
+  `tools/mtkclient-patches/ke7-mtkclient-local.patch` (patch may need syncing to
+  working tree before trusting).
+- **Capture/DA gotcha:** after a successful DA upload mtkclient writes `.state`
+  in repo root; a later `mtk.py` with `.state` present skips BROM handshake and
+  reattaches to DA (`DaHandler.connect` -> `daloader.reinit()`), which is how
+  `tools/brom-reboot-normal.sh` works. **`Preloader.init()` deletes `.state` at
+  start**; running normal `mtk.py da peek` while device is in DA mode can delete
+  the reattach state and leave the device stuck at `0e8d:0003` with no echo.
+  We manually recreated a synthetic `.state` to test reattaching to stuck device;
+  remove/validate before relying on it. Never commit `.state`/`hwparam.json`.
+
+### 24.5 Capture/boot workflow verified vs failed (2026-12-29)
+
+- Phone cold start sequence on USB: **BROM `0e8d:0003` (~1 s) -> preloader
+  `0e8d:2000` (~2-3 s) -> LK/kernel**. User never unplugs USB, never uses volume
+  keys; with a polling mtkclient listener armed, just reset/press Power.
+- Successful v68/v69 captures (`brom_capture_v68.log`, `flash_v69.log`) connected
+  to **preloader first** (target config 0x5), crashed preloader into BROM with
+  `mtk.py`'s `DAA_SIG_VERIFY_FAILED` / `Crashing da` flow, then reconnected to
+  BROM 0xe5 and ran Kamakiri/payload/DA. All successful logs show that path.
+- **Direct initial BROM catch (v70 at 17:23:25) failed:** listener polling caught
+  raw BROM 0x0003 first, did payload, then DA stage1 upload hit
+  `Device disconnected` / re-enumerated 0003; session lost. This is suspected to
+  be due to our experimental Port.py handshake patch racing the post-Kamakiri
+  reset, or an mtkclient BROM-direct path issue. Do not assume direct BROM path
+  is safe without testing. If needed, ignore initial raw BROM and wait for
+  preloader (`0e8d:2000`) as the known-good path (but do not leave a global filter
+  that breaks `brom-reboot-normal.sh` / direct DA/BROM flashing).
+- **Do not run extra USB pollers** (`fastboot devices`, sysfs watchers) while
+  mtkclient/DA is active; docs record `Wrong magic`/disconnect. Use one mtkclient
+  session. `tools/brom_capture_v22.sh` / `brom-reboot-normal.sh` / `brom-flash-one.sh`
+  are the existing helpers; no `notify-send` calls.
+- `mtk.py da peek 0x6e000000 0x1000` reads persistent scratch. `KE7DIEREG1` layout:
+  magic 16 + str[120] + pc_rel/lr_rel/sp/fp/pstate/x0..x3/pc_raw/lr_raw (u64 each).
+  For v69 `pc_rel=0xa15f60` mapped to `mt_usb_get_property+0xe8`; `KE7ALIVE1` etc
+  at 0x800/0x880/0x900/0x980/0xa00 offsets. `KE7PANIC1` at offset 0 if panic.
+- `tools/brom-reboot-normal.sh` (run with device reachable in DA/BROM 0e8d:0003)
+  arms WDT `0x10007004=0x808`, `0x10007000=0x22000015` (AUTO_RESTART bypass pwk);
+  ~20-25 s later preloader flashes, LK normal boots. It requires mtkclient DA
+  access (`.state` if already in DA, or BROM handshake); `mtk.py reset` shuts down,
+  `mtk.py reboot` left off. WDT in v69/v70 kernel is now heartbeating forever;
+  don't rely on auto-reset loop unless you intentionally arm/stop it.
+- Current v70 black-screen test and device state need recovery; restore point is
+  stock `boot_magisk31.img`, checkpoint path above. Remember raw `log_buf` physical
+  address must be recomputed from current `System.map`.
+
+### 24.6 v71 (forced USB role, external BC1.2 off) and capture timing (17:45-18:00)
+
+- Built/flashed `flash_images/boot-4.19-clang-v71-forcedusb-wdt150.img`
+  (v71 changes from v70: `CONFIG_MTK_EXTERNAL_CHARGER_TYPE_DETECT=n`; in
+  `extcon-mtk-usb.c` probe force `DUAL_PROP_DR_DEVICE` when `role_sw` exists so
+  USB peripheral enumerates without charger-type detection; `ke7_wdt_thread`
+  reloads only for first 150 s, then 8 s WDT resets; `CONFIG_CHARGER_RT9471=y`,
+  `CONFIG_DUAL_ROLE_USB_INTF=y`, `CONFIG_TCPC_CLASS=n`, `CONFIG_MTK_USB_TYPEC=n`).
+- Flashed **via LK fastboot** (phone was in stock Android Recovery after v70
+  boot failures; selected Reboot to bootloader -> `18d1:d001` LK fastboot
+  `is-userspace:no`; `fastboot flash boot` required a **32 MiB raw padded**
+  boot image; flash boot + misc zero + `fastboot reboot` all OK).
+- v71 first boot enumerated USB as `0e8d:201c` (Android gadget) ~4 s after
+  preloader and ~8 s after boot; so USB enumeration does work on a cold boot.
+  It reset at 17:53:29 (user Power press) and preloader enumerated at
+  17:53:31 for 3 s. The capture listener had been started at 17:54:30, so it
+  missed that preloader by ~1 minute. Lesson: arm/verify the listener BEFORE
+  asking for any reset; capture script status was ARMED but no reset occurred
+  during its window.
+- On v71 second boot no `0e8d:201c` appeared; a later short Power press showed
+  the Tecno logo on screen but the host USB journal logged **zero** events
+  (`0e8d:0003`/`0e8d:2000`), including after the 150 s watchdog auto-reset
+  (~17:58). A **full cold power-cycle** is needed to clear the USB PHY latch;
+  short Power presses are warm resets and don't. The v71 watchdog auto-reset
+  also does not clear the PHY latch, so it can't be used for USB log capture
+  if the phone is latched; the capture listener for preloader must run on a
+  cold reset.
+- Current v71 capture listener (PID spawned 18:00, /tmp/opencode/v71_capture_status.txt)
+  waits for preloader `0e8d:2000` and runs `mtk.py da peek 0x4165aaac ...` on
+  capture; `0x4165aaac` is the computed physical `__log_buf` for v70/v71
+  (`0x40080000 + (__log_buf - _text)`, no KASLR physical slide; virtual slide
+  observed e.g. 0xffffff9bd6e95f60 pc_raw). It has not captured yet when this
+  note was written; user asked to do a full physical cold reset (same as the
+  one that worked at 17:37), not a short Power press.
+- tmp logs to inspect after capture:
+  `/tmp/opencode/v71_capture_status.txt`, `/tmp/opencode/v71_capture.log`,
+  `/tmp/opencode/v71_logbuf.bin`, `/tmp/opencode/v71_scratch.bin`,
+  `/tmp/opencode/v71_run_status.txt`.
+- `hwparam.json` (untracked, ignored) exists; `.state` is gitignored and must
+  be deleted before fresh preloader capture (else `DaHandler.connect` tries
+  DA reinit on a preloader port). `.state` from the successful 17:37 DA capture
+  was used for the reset via `tools/brom-reboot-normal.sh`.
+
