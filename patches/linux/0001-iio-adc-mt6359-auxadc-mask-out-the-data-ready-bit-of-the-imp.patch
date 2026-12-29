@@ -1,0 +1,19 @@
+diff --git a/drivers/iio/adc/mt6359-auxadc.c b/drivers/iio/adc/mt6359-auxadc.c
+index f426a289e..223a3fed4 100644
+--- a/drivers/iio/adc/mt6359-auxadc.c
++++ b/drivers/iio/adc/mt6359-auxadc.c
+@@ -501,8 +501,13 @@ static int mt6358_read_imp(struct mt6359_auxadc *adc_dev,
+ 
+ 	mt6358_stop_imp_conv(adc_dev);
+ 
++	/*
++	 * Bit 15 of the ADC output register is the data ready flag, which is
++	 * still set at this point: mask it out, otherwise the returned raw
++	 * value overflows the channel resolution.
++	 */
+ 	if (vbat)
+-		*vbat = val_v;
++		*vbat = val_v & GENMASK(chan->scan_type.realbits - 1, 0);
+ 	if (ibat)
+ 		*ibat = 0;
+ 

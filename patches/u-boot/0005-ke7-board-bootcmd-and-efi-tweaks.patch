@@ -1,0 +1,239 @@
+diff --git a/arch/arm/dts/mt6768-generic.dts b/arch/arm/dts/mt6768-generic.dts
+index 62d49459f..634374a0d 100644
+--- a/arch/arm/dts/mt6768-generic.dts
++++ b/arch/arm/dts/mt6768-generic.dts
+@@ -38,11 +38,12 @@
+ 
+     fb0: framebuffer {
+         compatible = "simple-framebuffer";
+-        reg = <0 0x7e605000 0 (720 * 1640 * 4)>;
++        bootph-all;
++        reg = <0 0x7e9f0000 0 (2944 * 1640)>;
+         rot = <0>;
+         width = <720>;
+         height = <1640>;
+-        stride = <(720 * 4)>;
++        stride = <2944>;
+         format = "a8r8g8b8";
+         status = "okay";
+     };
+@@ -54,7 +55,7 @@
+     chosen {
+         tick-timer = &gpt;
+ #if defined(CONFIG_XIAOMI_LANCELOT)
+-        stdout-path = &memlog;
++        stdout-path = &fb0;
+ #endif
+     };
+ 
+@@ -66,11 +67,11 @@
+      */
+     memory {
+         /*
+-         * Declare only the first contiguous region: 0x40000000 to 0x7e605000,
++         * Declare only the first contiguous region: 0x40000000 to 0x7e9f0000,
+          * where the framebuffer reservation begins. U-Boot relocates to the
+          * top of this region, so it has to be certain that it is real RAM.
+          */
+-        reg = <0 0x40000000 0 0x3e605000>;
++        reg = <0 0x40000000 0 0x3e9f0000>;
+         device_type = "memory";
+     };
+ };
+diff --git a/arch/arm/mach-mediatek/mt6768/init.c b/arch/arm/mach-mediatek/mt6768/init.c
+index 4a7840d4d..d43018218 100644
+--- a/arch/arm/mach-mediatek/mt6768/init.c
++++ b/arch/arm/mach-mediatek/mt6768/init.c
+@@ -13,6 +13,8 @@
+ #include <dm.h>
+ #include <env.h>
+ #include <command.h>
++#include <console.h>
++#include <iomux.h>
+ #include <video.h>
+ #include <version_string.h>
+ #include <dm/device-internal.h>
+@@ -131,7 +133,7 @@ DECLARE_GLOBAL_DATA_PTR;
+  * This region lies inside 0x40000000..0x7dcb0000, so U-Boot's MMU maps it and
+  * it can be read and written normally.
+  */
+-#define MT6768_PAYLOAD_DTB_ADDR		0x4a080000UL
++#define MT6768_PAYLOAD_DTB_ADDR		0x49580000UL
+ #define MT6768_PAYLOAD_SCAN_BEG		0x47c80000UL
+ #define MT6768_PAYLOAD_SCAN_END		0x4d000000UL
+ 
+@@ -234,7 +236,23 @@ static int get_cmdline_option(const char *cmdline, const char *key, char *out,
+  * buffer. It only worked by luck, because the memory next to it happened to be
+  * free; printing the real addresses is what exposed it.
+  */
+-#define MT6768_PAYLOAD_WINDOW	0x10000u
++/* INFRACFG_AO base + INFRA_AO_MD_SRCCLKENA offset (0xF0C) */
++#define INFRACFG_AO_BASE		0x10001000
++#define INFRA_AO_MD_SRCCLKENA		(INFRACFG_AO_BASE + 0xF0C)
++
++/*
++ * Vendor kernel (md_cd_power_on) writes 0x21 to INFRA_AO_MD_SRCCLKENA
++ * to enable the MD source clock. Without this, the modem's EINT
++ * controller clock stays gated and the modem bus-hangs on its first
++ * EINT_SRC write during SIM initialization.
++ */
++static void mt6768_enable_md_src_clock(void)
++{
++	writel(0x21, INFRA_AO_MD_SRCCLKENA);
++	mt6768_trace("[UBOOT] MD src clock enabled (INFRA_AO_MD_SRCCLKENA=0x21)\n");
++}
++
++#define MT6768_PAYLOAD_WINDOW	0x40000u
+ 
+ static int mt6768_grow(void *blob, unsigned int extra, unsigned int limit)
+ {
+@@ -588,6 +606,47 @@ static int mt6768_copy_lk_reserved(void *blob, int *added, int *skipped,
+ 	return 0;
+ }
+ 
++/*
++ * Forward LK's modem (CCCI) hand-off info from LK's /chosen to the Linux dtb.
++ *
++ * LK loads md1img into DRAM, fills the ccci_tag_mem area and describes it in
++ * /chosen/ccci,modem_info_v2 (plus atag,* / other ccci,* props). The eccci
++ * driver (ccci_util_lib_fo.c: collect_lk_boot_arguments) reads exactly these
++ * properties. Without forwarding them Linux has no idea the modem is loaded.
++ * Copies every /chosen property whose name starts with "ccci" or "atag,".
++ */
++static int mt6768_copy_lk_chosen_ccci(void *blob, unsigned int limit)
++{
++	const void *f = mt6768_lk_fdt();
++	int src, dst, off, len, n = 0;
++
++	if (!f)
++		return -1;
++	src = fdt_path_offset(f, "/chosen");
++	if (src < 0)
++		return -2;
++
++	mt6768_grow(blob, 2048, limit);
++	dst = fdt_path_offset(blob, "/chosen");
++	if (dst < 0)
++		dst = fdt_add_subnode(blob, 0, "chosen");
++	if (dst < 0)
++		return dst;
++
++	fdt_for_each_property_offset(off, f, src) {
++		const char *name;
++		const void *val = fdt_getprop_by_offset(f, off, &name, &len);
++
++		if (!val || !name)
++			continue;
++		if (strncmp(name, "ccci", 4) && strncmp(name, "atag,", 5))
++			continue;
++		if (!fdt_setprop(blob, dst, name, val, len))
++			n++;
++	}
++	return n;
++}
++
+ static int mt6768_fixup_ram(void *blob, const char *marker,
+ 			    unsigned int limit)
+ {
+@@ -910,7 +969,7 @@ int dram_init(void)
+ 			mt6768_mem_map[2].virt = (u64)base;
+ 			mt6768_mem_map[2].phys = (u64)base;
+ 			if (fb_size)
+-				mt6768_mem_map[2].size = (u64)fb_size;
++				mt6768_mem_map[2].size = (u64)ALIGN(fb_size, 0x200000);
+ 		}
+ 	} else {
+ 		printf("%s: no simplefb node in fdt\n", __func__);
+@@ -965,6 +1024,9 @@ int board_late_init(void)
+ 	 */
+ 	mt6768_trace("[UBOOT] board_late_init reached\n");
+ 
++	/* Enable MD source clock (vendor kernel md_cd_power_on step 4) */
++	mt6768_enable_md_src_clock();
++
+ 	/*
+ 	 * Patch RAM into the original dtb right here, not waiting for booti.
+ 	 * See the comment on mt6768_fixup_payload_dtb().
+@@ -996,6 +1058,10 @@ int board_late_init(void)
+ 	 * several outputs at once.
+ 	 */
+ 	if (uclass_first_device_err(UCLASS_VIDEO, &dev) == 0) {
++		memset((void *)0x7E9F0000UL, 0, 0x00E04000UL);
++		video_clear(dev);
++		console_assign(stdout, "vidconsole");
++		console_assign(stderr, "vidconsole");
+ 		env_set("stdout", "serial,vidconsole");
+ 		env_set("stderr", "serial,vidconsole");
+ 
+@@ -1007,14 +1073,14 @@ int board_late_init(void)
+ 		/* screen curves at the edges: push down a few lines to clear */
+ 		printf("\n\n\n\n\n");
+ 		printf("==================================================\n");
+-		printf("  U-Boot on Tecno Spark 6 KE7 (MT6768)\n");
++		printf("  TECNO SPARK 6 KE7 - U-BOOT UEFI BIOS\n");
+ 		printf("  %s\n", version_string);
+-		printf("  DRAM : %llu MiB\n",
++		printf("  DRAM : %llu MiB | FB: 0x7E9F0000\n",
+ 		       (unsigned long long)(gd->ram_size >> 20));
+ 		printf("==================================================\n\n");
+ 
+ 		/* Curved screen and fast-scrolling text: pause to keep up. */
+-		mdelay(4000);
++		mdelay(1000);
+ 	} else {
+ 		printf("%s: no video device found\n", __func__);
+ 	}
+@@ -1100,6 +1166,18 @@ int ft_board_setup(void *blob, struct bd_info *bd)
+ 					   msg);
+ 	}
+ 
++	/* Forward LK's CCCI modem hand-off props (ccci,modem_info_v2 etc). */
++	{
++		int nc = mt6768_copy_lk_chosen_ccci(blob, 0);
++		int cn = fdt_path_offset(blob, "/chosen");
++		char m[32];
++
++		snprintf(m, sizeof(m), "copied=%d", nc);
++		printf("%s: ccci chosen props: %s\n", __func__, m);
++		if (cn >= 0)
++			fdt_setprop_string(blob, cn, "u-boot,lk-ccci-copy", m);
++	}
++
+ 
+ 	/*
+ 	 * Do NOT call fdt_copy_resv_mem_node() here any more — fully removed.
+diff --git a/configs/mt6768_defconfig b/configs/mt6768_defconfig
+index 3c8b4ca9b..fa37f52ac 100644
+--- a/configs/mt6768_defconfig
++++ b/configs/mt6768_defconfig
+@@ -32,6 +32,7 @@ CONFIG_OF_BOARD_SETUP=y
+ # get_prev_bl_fdt_addr() is only a macro returning 0.
+ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ CONFIG_FIT=y
++CONFIG_SUPPORT_RAW_INITRD=y
+ CONFIG_HUSH_PARSER=y
+ CONFIG_SYS_CBSIZE=256
+ CONFIG_SYS_PBSIZE=276
+@@ -78,7 +79,7 @@ CONFIG_CONSOLE_MUX=y
+ CONFIG_BOARD_EARLY_INIT_F=y
+ CONFIG_BOARD_LATE_INIT=y
+ CONFIG_BOOTDELAY=3
+-CONFIG_BOOTCOMMAND="echo ==== MT6768 UEFI FIRMWARE (TECNO KE7) ====; mmc dev 0; if load mmc 0:40 0x48000000 /EFI/BOOT/BOOTAA64.EFI; then echo ==== LAUNCHING SYSTEMD-BOOT ====; bootefi 0x48000000; fi; echo ==== FALLBACK: BOOTI ====; cp.b 0x4a080000 0x60000000 0x10000; booti 0x47c80000 - 0x60000000; echo ==== BOOT FAILED, RESET IN 15s ====; sleep 15; reset"
++CONFIG_BOOTCOMMAND="mw.l 0x10007000 0x22000000; mmc dev 1; load mmc 1:1 0x60000000 /mt6768-tecno-ke7.dtb; fdt addr 0x60000000; load mmc 1:1 0x45000000 /Image; setenv bootargs \"console=tty0 root=PARTUUID=30d61490-6ca8-4f0c-9016-c5259867fcb3 rw rootwait panic=0\"; booti 0x45000000 - 0x60000000"
+ CONFIG_USE_BOOTCOMMAND=y
+ CONFIG_CMD_FASTBOOT=y
+ CONFIG_USB_FUNCTION_FASTBOOT=y
+diff --git a/include/configs/mt6768.h b/include/configs/mt6768.h
+index 4ebf182d9..4c4b86a75 100644
+--- a/include/configs/mt6768.h
++++ b/include/configs/mt6768.h
+@@ -38,7 +38,7 @@
+ 	"stdout=serial,vidconsole\0" \
+ 	"stderr=serial,vidconsole\0" \
+ 	"stdin=serial\0" \
+-	"bootargs=console=tty0 earlycon root=PARTUUID=1ace1007-02 rootwait rw " \
+-		"loglevel=4 clk_ignore_unused pd_ignore_unused audit=0\0"
++	"bootargs=console=tty0 earlycon root=PARTUUID=017a9494-64ce-4504-cbaf-36906afbabdb rootwait rw " \
++		"loglevel=7 clk_ignore_unused pd_ignore_unused audit=0\0"
+ 
+ #endif /* __MT6768_H */

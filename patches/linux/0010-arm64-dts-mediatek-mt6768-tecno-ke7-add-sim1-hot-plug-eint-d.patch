@@ -1,0 +1,268 @@
+diff --git a/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts b/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts
+index 1dcc22e98..61fb1acbb 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts
+@@ -11,6 +11,10 @@
+ #include <dt-bindings/interrupt-controller/irq.h>
+ #include <dt-bindings/leds/common.h>
+ #include <dt-bindings/pinctrl/mediatek,mt6768-pinfunc.h>
++#include <dt-bindings/iio/adc/mediatek,mt6358-auxadc.h>
++#include <dt-bindings/iio/adc/mediatek,mt6370_adc.h>
++#include <dt-bindings/power/mt6768-power.h>
++#include <dt-bindings/clock/mediatek,mt6768-clk.h>
+ #include "mt6768.dtsi"
+ #include "mt6358.dtsi"
+ 
+@@ -64,6 +68,22 @@ sspm_reserved: sspm@7ff00000 {
+ 			reg = <0x0 0x7ff00000 0x0 0x000c0000>;
+ 			no-map;
+ 		};
++
++		consys_reserve_mem: consys-reserve-memory {
++			compatible = "mediatek,consys-reserve-memory";
++			no-map;
++			size = <0x0 0x400000>;
++			alignment = <0x0 0x1000000>;
++			alloc-ranges = <0x0 0x40000000 0x0 0x80000000>;
++		};
++
++		wifi_reserve_mem: wifi-reserve-memory {
++			compatible = "mediatek,wifi-reserve-memory";
++			no-map;
++			size = <0x0 0x300000>;
++			alignment = <0x0 0x1000000>;
++			alloc-ranges = <0x0 0x40000000 0x0 0x80000000>;
++		};
+ 	};
+ 
+ 	framebuffer0: framebuffer@7e9f0000 {
+@@ -80,6 +100,32 @@ memory@40000000 {
+ 		device_type = "memory";
+ 		reg = <0x0 0x40000000 0x0 0x3e9f0000>;
+ 	};
++
++	battery: battery {
++		compatible = "simple-battery";
++		device-chemistry = "lithium-ion";
++		charge-full-design-microamp-hours = <5000000>;
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4400000>;
++		constant-charge-voltage-max-microvolt = <4396000>;
++		constant-charge-current-max-microamp = <2050000>;
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 =
++			<4320000 100>, <4263000 95>, <4210000 90>, <4157000 85>,
++			<4105000 80>, <4065000 75>, <4004000 70>, <3972000 65>,
++			<3920000 60>, <3878000 55>, <3850000 50>, <3830000 45>,
++			<3812000 40>, <3797000 35>, <3780000 30>, <3760000 25>,
++			<3743000 20>, <3715000 15>, <3695000 10>, <3660000 7>,
++			<3600000 5>, <3520000 3>, <3450000 1>, <3400000 0>;
++	};
++
++	fuel_gauge: fuel-gauge {
++		compatible = "adc-battery";
++		io-channels = <&pmic_adc MT6358_AUXADC_VBAT>;
++		io-channel-names = "voltage";
++		monitored-battery = <&battery>;
++		power-supplies = <&charger>;
++	};
+ };
+ 
+ &auxadc {
+@@ -121,6 +167,11 @@ &mt6358_vemc_reg {
+ 	regulator-always-on;
+ };
+ 
++&mt6358_vldo28_reg {
++	regulator-always-on;
++	regulator-boot-on;
++};
++
+ &mt6358_vio18_reg {
+ 	regulator-always-on;
+ };
+@@ -292,6 +343,88 @@ pins-rst {
+ 			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
+ 		};
+ 	};
++
++	spi2_pins: spi2-pins {
++		pins-spi {
++			pinmux = <PINMUX_GPIO25__FUNC_SPI2_CSB>,
++				 <PINMUX_GPIO26__FUNC_SPI2_MO>,
++				 <PINMUX_GPIO27__FUNC_SPI2_CLK>,
++				 <PINMUX_GPIO28__FUNC_SPI2_MI>;
++			bias-disable;
++		};
++	};
++
++	touch_pins: touch-pins {
++		pins-int {
++			pinmux = <PINMUX_GPIO1__FUNC_GPIO1>;
++			input-enable;
++			bias-pull-up;
++		};
++
++		pins-rst {
++			pinmux = <PINMUX_GPIO0__FUNC_GPIO0>;
++			output-high;
++		};
++	};
++
++	i2c5_pins: i2c5-pins {
++		pins-bus {
++			pinmux = <PINMUX_GPIO48__FUNC_SCL5>,
++				 <PINMUX_GPIO49__FUNC_SDA5>;
++			bias-pull-up;
++		};
++	};
++
++	rt9471_pins: rt9471-pins {
++		pins-intr {
++			pinmux = <PINMUX_GPIO9__FUNC_GPIO9>;
++			input-enable;
++			bias-pull-up;
++		};
++	};
++};
++
++&i2c5 {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2c5_pins>;
++	clock-frequency = <400000>;
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	charger: charger@53 {
++		compatible = "richtek,rt9471";
++		reg = <0x53>;
++		wakeup-source;
++		pinctrl-names = "default";
++		pinctrl-0 = <&rt9471_pins>;
++		interrupts-extended = <&pio 9 IRQ_TYPE_EDGE_FALLING>;
++	};
++};
++
++&spi2 {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&spi2_pins>;
++	mediatek,pad-select = <0>;
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	touchscreen@0 {
++		compatible = "novatek,nt36672a-ts";
++		reg = <0>;
++		spi-max-frequency = <8000000>;
++		spi-cs-setup-delay-ns = <20>;
++		interrupts-extended = <&pio 1 IRQ_TYPE_EDGE_FALLING>;
++		reset-gpios = <&pio 0 GPIO_ACTIVE_LOW>;
++		vcc-supply = <&mt6358_vldo28_reg>;
++		iovcc-supply = <&mt6358_vio18_reg>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&touch_pins>;
++		touchscreen-size-x = <720>;
++		touchscreen-size-y = <1640>;
++		firmware-name = "novatek_ts_fw.bin";
++	};
+ };
+ 
+ /* Disable unused MMSYS display components to avoid sync_state blocking */
+@@ -305,3 +438,95 @@ pins-rst {
+ &gamma0 { status = "disabled"; };
+ &dither0 { status = "disabled"; };
+ &mutex { status = "disabled"; };
++
++&{/soc} {
++	btif: btif@1100c000 {
++		compatible = "mediatek,btif";
++		reg = <0 0x1100c000 0 0x1000>,
++		      <0 0x11000b80 0 0x80>,
++		      <0 0x11000c00 0 0x80>;
++		interrupts = <GIC_SPI 133 IRQ_TYPE_LEVEL_LOW>,
++			     <GIC_SPI 115 IRQ_TYPE_LEVEL_LOW>,
++			     <GIC_SPI 141 IRQ_TYPE_LEVEL_LOW>;
++		interrupt-names = "btif", "tx_dma", "rx_dma";
++		clocks = <&infracfg_ao CLK_INFRA_BTIF>,
++			 <&infracfg_ao CLK_INFRA_AP_DMA>;
++		clock-names = "btifc", "apdmac";
++		status = "okay";
++	};
++
++	consys: consys@18002000 {
++		compatible = "mediatek,mt6768-consys";
++		reg = <0 0x18002000 0 0x1000>,
++		      <0 0x10007000 0 0x100>,
++		      <0 0x10001000 0 0x1000>,
++		      <0 0x10006000 0 0x1000>,
++		      <0 0x18007000 0 0x1000>,
++		      <0 0x180b1000 0 0x1000>,
++		      <0 0x180a3000 0 0x1000>,
++		      <0 0x180a5000 0 0x800>,
++		      <0 0x180c1000 0 0x1000>,
++		      <0 0x18004000 0 0x1000>;
++		interrupts = <GIC_SPI 284 IRQ_TYPE_LEVEL_LOW>,
++			     <GIC_SPI 78 IRQ_TYPE_LEVEL_LOW>,
++			     <GIC_SPI 287 IRQ_TYPE_EDGE_RISING>;
++		interrupt-names = "bgf_eint", "wdt_eint", "conn2ap_sw_irq";
++		power-domains = <&spm MT6768_POWER_DOMAIN_CONN>;
++		memory-region = <&consys_reserve_mem>;
++		status = "okay";
++	};
++
++	wifi: wifi@18000000 {
++		compatible = "mediatek,wifi";
++		reg = <0 0x18000000 0 0x100000>;
++		interrupts = <GIC_SPI 285 IRQ_TYPE_LEVEL_LOW>;
++		power-domains = <&spm MT6768_POWER_DOMAIN_CONN>;
++		memory-region = <&wifi_reserve_mem>;
++		status = "okay";
++	};
++
++	mdcldma: mdcldma@10014000 {
++		compatible = "mediatek,mdcldma";
++		reg = <0 0x10014000 0 0x1000>,
++		      <0 0x1021b000 0 0x1000>,
++		      <0 0x10209000 0 0x1000>,
++		      <0 0x1020a000 0 0x1000>;
++		interrupts = <GIC_SPI 180 IRQ_TYPE_LEVEL_HIGH>,
++		             <GIC_SPI 164 IRQ_TYPE_LEVEL_LOW>,
++		             <GIC_SPI 165 IRQ_TYPE_LEVEL_LOW>,
++		             <GIC_SPI 75 IRQ_TYPE_EDGE_FALLING>;
++		power-domains = <&spm MT6768_POWER_DOMAIN_MD1>;
++		cldma-infracfg = <&infracfg_ao>;
++		mediatek,cldma_capability = <0x6>;
++		mediatek,md_id = <0>;
++		status = "okay";
++	};
++
++	/*
++	 * Modem SIM1 hot-plug EINT descriptor.
++	 *
++	 * The CCCI RPC port answers the modem's IPC_RPC_GET_EINT_ATTR_OP
++	 * (0x4005) queries purely by reading these raw cells with
++	 * of_property_read_u32_index(); no real interrupt is requested here,
++	 * so no interrupt-parent is needed.  Values are copied verbatim from
++	 * the stock Tecno KE7 DTBO (dtbo fragment@36), which overlays the
++	 * otherwise empty "md1_sim1_hot_plug_eint" stub found in the stock
++	 * boot DTB.
++	 *
++	 * Without this node the modem's md_init task receives error replies
++	 * for every SIM EINT attribute, stops right after its 12 RPC queries
++	 * (boot stats frozen at "S2"/"TC 7") and never issues any FSD/NVRAM
++	 * request, so handshake 2 never arrives.
++	 *
++	 * interrupts = <EINT_number, IRQ_TYPE_LEVEL_LOW>
++	 */
++	md1_sim1_hot_plug_eint: md1_sim1_hot_plug_eint {
++		compatible = "mediatek,md1_sim1_hot_plug_eint-eint";
++		debounce = <0 10000>;		/* usec -> 10 ms for the MD */
++		dedicated = <0 0>;
++		interrupts = <0 IRQ_TYPE_LEVEL_LOW>;
++		sockettype = <0 0>;
++		src_pin = <0 1>;
++		status = "okay";
++	};
++};

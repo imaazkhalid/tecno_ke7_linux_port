@@ -44,7 +44,7 @@ kept honest.
 | USB gadget networking | ✅ working | `usb0` 172.16.42.2/24, SSH + HTTP proxy over USB |
 | Charging during gadget mode | ✅ working | RT9471 at 1.5 A while USB data is active |
 | Battery reporting | ✅ working | MT6358 + RT9471 `power_supply` link |
-| GPU | ⚠️ software rendering | Panfrost works, not yet wired into the mainline DT |
+| GPU | ⚠️ software rendering | last verified boot used SimpleFB + llvmpipe; Panfrost DT/config entries exist but hardware GL is unverified |
 | Wi-Fi / Bluetooth (MT6631 CONNSYS) | 🚧 in progress | vendor driver port underway; `wlan0` not yet stable |
 | Cellular modem (MT6768 CCCI) | 🚧 in progress | driver ported to 6.18; blocked on a gated MD EINT clock (fix built, not yet flashed) |
 | Audio (MT6358 + GPIO 39 amp) | ⬜ planned | amplifier GPIO already identified |
@@ -87,6 +87,10 @@ The Android side got a major smoothness fix and some hardware-behavior notes:
   SystemUI crash.
 
 Full measurement notebook: [`docs/android-rendering-bottleneck.md`](docs/android-rendering-bottleneck.md).
+
+**Next steps / newer Android / workspace map:**
+- **[Options after the checkpoint](docs/options-newer-android.md)** — why the mainline 6.18 kernel cannot simply run newer Android, and ranked paths (newer GSI on stock 4.14, 4.19 port, custom ROM, mainline+Waydroid).
+- **[Workspace map](docs/workspace.md)** — every directory, backup, local-only artifact and safety rule in one place.
 
 ---
 

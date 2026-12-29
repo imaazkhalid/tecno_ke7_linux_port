@@ -33,6 +33,8 @@ map of everything else.
 | 20 | [checkpoint.md](checkpoint.md) | Working GSI checkpoint contents + fastbootd/BROM restore |
 | 21 | [ke7-vibration-strength.md](ke7-vibration-strength.md) | Stronger haptics via DTBO (`vib_timer`, vibrator LDO voltage) |
 | 22 | [ke7-qs-transparency.md](ke7-qs-transparency.md) | Opaque notification / Quick Settings shade (`qs_transparency=100`) |
+| 23 | [options-newer-android.md](options-newer-android.md) | Next options: newer Android GSI on 4.14, 4.19 port, mainline Linux/Android feasibility |
+| 24 | [workspace.md](workspace.md) | Single-location workspace map: dirs, backups, subrepos, local-only files, cleanup log |
 
 ## Deep reference (raw research)
 

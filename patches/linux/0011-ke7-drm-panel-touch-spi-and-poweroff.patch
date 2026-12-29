@@ -1,0 +1,968 @@
+diff --git a/Documentation/devicetree/bindings/display/panel/novatek,nt36525b.yaml b/Documentation/devicetree/bindings/display/panel/novatek,nt36525b.yaml
+new file mode 100644
+index 000000000..5bbf62c65
+--- /dev/null
++++ b/Documentation/devicetree/bindings/display/panel/novatek,nt36525b.yaml
+@@ -0,0 +1,70 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/display/panel/novatek,nt36525b.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Novatek NT36525B DSI panel
++
++maintainers:
++  - KE7 mainline port <noreply@example.com>
++
++description: |
++  The Novatek NT36525B is a 4-lane MIPI-DSI video-mode panel controller.
++  It is found in the Tecno Spark 6 (KE7) driving a 720x1640 BOE panel.
++
++allOf:
++  - $ref: panel-common.yaml#
++
++properties:
++  compatible:
++    const: novatek,nt36525b
++
++  reg:
++    maxItems: 1
++
++  reset-gpios:
++    description: Panel reset (active low)
++
++  bias-enp-gpios:
++    description: Positive bias rail enable (ENP)
++
++  bias-enn-gpios:
++    description: Negative bias rail enable (ENN)
++
++  vddi-supply:
++    description: I/O supply (1.8 V)
++
++  vdd-supply:
++    description: Analog supply
++
++  backlight: true
++
++  port: true
++
++required:
++  - compatible
++  - reg
++  - reset-gpios
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/gpio/gpio.h>
++
++    panel@0 {
++        compatible = "novatek,nt36525b";
++        reg = <0>;
++        reset-gpios = <&pio 45 GPIO_ACTIVE_LOW>;
++        bias-enp-gpios = <&pio 153 GPIO_ACTIVE_HIGH>;
++        bias-enn-gpios = <&pio 152 GPIO_ACTIVE_HIGH>;
++
++        port {
++            panel_in: endpoint {
++                remote-endpoint = <&dsi_out>;
++            };
++        };
++    };
++
++...
+diff --git a/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts b/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts
+index 61fb1acbb..fcc861df5 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts
+@@ -11,6 +11,7 @@
+ #include <dt-bindings/interrupt-controller/irq.h>
+ #include <dt-bindings/leds/common.h>
+ #include <dt-bindings/pinctrl/mediatek,mt6768-pinfunc.h>
++#include <dt-bindings/pinctrl/mt65xx.h>
+ #include <dt-bindings/iio/adc/mediatek,mt6358-auxadc.h>
+ #include <dt-bindings/iio/adc/mediatek,mt6370_adc.h>
+ #include <dt-bindings/power/mt6768-power.h>
+@@ -344,6 +345,37 @@ pins-rst {
+ 		};
+ 	};
+ 
++	/*
++	 * Modem SIM1 front end.
++	 *
++	 * The stock boot chain muxes these pads from the vendor DWS
++	 * (dtbo fragment@30) before Linux starts, so the upstream kernel never
++	 * has to touch them and no mainline driver declares them.  We boot with
++	 * U-Boot, which leaves every pad in its reset state (plain GPIO), i.e.
++	 * the modem's SIM hot-plug EINT input is disconnected from GPIO47 and
++	 * the SIM card I/O, clock and reset lines are disconnected as well.
++	 *
++	 * GPIO47  mode 1 -> MD_INT1_C2K_UIM0_HOT_PLUG (modem EINT input)
++	 * GPIO172 mode 1 -> MD1_SIM1_SCLK
++	 * GPIO173 mode 1 -> MD1_SIM1_SRST
++	 * GPIO174 mode 1 -> MD1_SIM1_SIO
++	 *
++	 * Applied through pinctrl-0 of the mdcldma node so it is programmed
++	 * before the CCCI driver releases the modem from reset.
++	 */
++	md_sim_pins: md-sim-pins {
++		pins-hot-plug {
++			pinmux = <PINMUX_GPIO47__FUNC_MD_INT1_C2K_UIM0_HOT_PLUG>;
++			input-enable;
++		};
++
++		pins-sim1-io {
++			pinmux = <PINMUX_GPIO172__FUNC_MD1_SIM1_SCLK>,
++				 <PINMUX_GPIO173__FUNC_MD1_SIM1_SRST>,
++				 <PINMUX_GPIO174__FUNC_MD1_SIM1_SIO>;
++		};
++	};
++
+ 	spi2_pins: spi2-pins {
+ 		pins-spi {
+ 			pinmux = <PINMUX_GPIO25__FUNC_SPI2_CSB>,
+@@ -496,9 +528,29 @@ mdcldma: mdcldma@10014000 {
+ 		             <GIC_SPI 165 IRQ_TYPE_LEVEL_LOW>,
+ 		             <GIC_SPI 75 IRQ_TYPE_EDGE_FALLING>;
+ 		power-domains = <&spm MT6768_POWER_DOMAIN_MD1>;
++		/*
++		 * Vendor order (stock DTB): scp-sys-md1-main, infra-cldma-bclk,
++		 * infra-ccif-ap, infra-ccif-md, infra-ccif1-ap, infra-ccif1-md,
++		 * infra-ccif2-ap, infra-ccif2-md.  ccci_hif_ccif/_cldma look
++		 * these up by name on this device; without them the CCIF and
++		 * CLDMA gates are never enabled by the driver.
++		 */
++		clock-names = "infra-cldma-bclk",
++			      "infra-ccif-ap", "infra-ccif-md",
++			      "infra-ccif1-ap", "infra-ccif1-md",
++			      "infra-ccif2-ap", "infra-ccif2-md";
++		clocks = <&infracfg_ao CLK_INFRA_CLDMA_BCLK>,
++			 <&infracfg_ao CLK_INFRA_CCIF_AP>,
++			 <&infracfg_ao CLK_INFRA_CCIF_MD>,
++			 <&infracfg_ao CLK_INFRA_CCIF1_AP>,
++			 <&infracfg_ao CLK_INFRA_CCIF1_MD>,
++			 <&infracfg_ao CLK_INFRA_CCIF2_AP>,
++			 <&infracfg_ao CLK_INFRA_CCIF2_MD>;
+ 		cldma-infracfg = <&infracfg_ao>;
+ 		mediatek,cldma_capability = <0x6>;
+ 		mediatek,md_id = <0>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&md_sim_pins>;
+ 		status = "okay";
+ 	};
+ 
+@@ -529,4 +581,101 @@ md1_sim1_hot_plug_eint: md1_sim1_hot_plug_eint {
+ 		src_pin = <0 1>;
+ 		status = "okay";
+ 	};
++
++	/*
++	 * Stock KE7 DTB keeps an EMPTY md1_sim2_hot_plug_eint stub (only a
++	 * phandle, no properties).  It matters: with the node present the CCCI
++	 * RPC layer answers the modem's SIM2 EINT queries with a 4-byte
++	 * "-12 (ERR_SIM_HOT_PLUG_QUERY_TYPE)" payload, whereas a missing node
++	 * yields "-11" with an EMPTY payload.  Keep the stub to stay
++	 * byte-identical to the vendor's reply stream.
++	 */
++	md1_sim2_hot_plug_eint: md1_sim2_hot_plug_eint {
++	};
++};
++
++/*
++ * MIPI-DSI panel: Novatek NT36525B (720x1640 BOE, 4 lanes, burst video).
++ *
++ * The porch values below are working defaults derived from the 228.5 MHz DSI
++ * clock.  The exact values live in the vendor bootloader; use the DT
++ * "display-timings" node to calibrate without rebuilding the kernel.
++ */
++&dsi0 {
++	status = "okay";
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	panel@0 {
++		compatible = "novatek,nt36525b";
++		reg = <0>;
++
++		reset-gpios = <&pio 45 GPIO_ACTIVE_LOW>;
++		bias-enp-gpios = <&pio 153 GPIO_ACTIVE_HIGH>;
++		bias-enn-gpios = <&pio 152 GPIO_ACTIVE_HIGH>;
++		vddi-supply = <&mt6358_vio18_reg>;
++
++		port {
++			panel_in: endpoint {
++				remote-endpoint = <&dsi_out>;
++			};
++		};
++
++		display-timings {
++			native-mode = <&panel_timing>;
++
++			panel_timing: timing0 {
++				clock-frequency = <76243000>;
++				hactive = <720>;
++				vactive = <1640>;
++				hfront-porch = <16>;
++				hback-porch = <20>;
++				hsync-len = <4>;
++				vfront-porch = <20>;
++				vback-porch = <10>;
++				vsync-len = <2>;
++			};
++		};
++	};
++};
++
++/*
++ * microSD slot (MSDC1) — used for the Linux rootfs while Android stays on eMMC.
++ * Pin numbers are the MT6768 MSDC1 group (same as Xiaomi MT6769 boards).
++ */
++&mmc1 {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&mmc1_default_pins>;
++	bus-width = <4>;
++	max-frequency = <50000000>;
++	cap-sd-highspeed;
++	sd-uhs-sdr12;
++	sd-uhs-sdr25;
++	no-mmc;
++	no-sdio;
++	broken-cd;
++	vmmc-supply = <&mt6358_vmch_reg>;
++	vqmmc-supply = <&mt6358_vmc_reg>;
++};
++
++&pio {
++	mmc1_default_pins: mmc1-default-pins {
++		pins-cmd-dat {
++			pinmux = <PINMUX_GPIO164__FUNC_MSDC1_DAT0>,
++				 <PINMUX_GPIO163__FUNC_MSDC1_DAT1>,
++				 <PINMUX_GPIO162__FUNC_MSDC1_DAT2>,
++				 <PINMUX_GPIO161__FUNC_MSDC1_DAT3>,
++				 <PINMUX_GPIO170__FUNC_MSDC1_CMD>;
++			input-enable;
++			drive-strength = <MTK_DRIVE_4mA>;
++			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
++		};
++
++		pins-clk {
++			pinmux = <PINMUX_GPIO171__FUNC_MSDC1_CLK>;
++			drive-strength = <MTK_DRIVE_4mA>;
++			bias-pull-down = <MTK_PUPD_SET_R1R0_10>;
++		};
++	};
+ };
+diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index 407c5f6a2..efff36b01 100644
+--- a/drivers/gpu/drm/panel/Kconfig
++++ b/drivers/gpu/drm/panel/Kconfig
+@@ -520,6 +520,15 @@ config DRM_PANEL_NOVATEK_NT36523
+ 	  around the Novatek NT36523 display controller, such as some
+ 	  Boe panels used in Xiaomi Mi Pad 5 and 5 Pro tablets.
+ 
++config DRM_PANEL_NOVATEK_NT36525B
++	tristate "Novatek NT36525B DSI panel"
++	depends on OF
++	depends on DRM_MIPI_DSI
++	depends on BACKLIGHT_CLASS_DEVICE
++	help
++	  Say Y here if you want to enable support for the Novatek NT36525B
++	  DSI panel, as found in the Tecno Spark 6 (KE7).
++
+ config DRM_PANEL_NOVATEK_NT36672A
+ 	tristate "Novatek NT36672A DSI panel"
+ 	depends on OF
+diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 3615a761b..957cfa85e 100644
+--- a/drivers/gpu/drm/panel/Makefile
++++ b/drivers/gpu/drm/panel/Makefile
+@@ -51,6 +51,7 @@ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35510) += panel-novatek-nt35510.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35560) += panel-novatek-nt35560.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35950) += panel-novatek-nt35950.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36523) += panel-novatek-nt36523.o
++obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36525B) += panel-novatek-nt36525b.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36672A) += panel-novatek-nt36672a.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36672E) += panel-novatek-nt36672e.o
+ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT37801) += panel-novatek-nt37801.o
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36525b.c b/drivers/gpu/drm/panel/panel-novatek-nt36525b.c
+new file mode 100644
+index 000000000..77b456c34
+--- /dev/null
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36525b.c
+@@ -0,0 +1,266 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Novatek NT36525B DSI panel driver
++ *
++ * Found in the Tecno Spark 6 (KE7): 720x1640, 4-lane DSI, burst video mode,
++ * reset on GPIO 45, bias rails on ENP 153 / ENN 152.
++ *
++ * Timings are taken from the DT "display-timings" node on purpose: the exact
++ * porch values live in the vendor bootloader and vary between panel batches.
++ * Keeping them in DT lets you calibrate without rebuilding the kernel.
++ */
++
++#include <linux/backlight.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/regulator/consumer.h>
++#include <video/display_timing.h>
++
++#include <drm/drm_mipi_dsi.h>
++#include <drm/drm_modes.h>
++#include <drm/drm_panel.h>
++
++struct nt36525b {
++	struct drm_panel panel;
++	struct mipi_dsi_device *dsi;
++	struct regulator *vddi;
++	struct regulator *vdd;
++	struct gpio_desc *reset_gpio;
++	struct gpio_desc *bias_enp_gpio;
++	struct gpio_desc *bias_enn_gpio;
++	bool prepared;
++};
++
++static inline struct nt36525b *panel_to_nt36525b(struct drm_panel *panel)
++{
++	return container_of(panel, struct nt36525b, panel);
++}
++
++static int nt36525b_power_on(struct nt36525b *ctx)
++{
++	struct device *dev = &ctx->dsi->dev;
++	int ret;
++
++	ret = regulator_enable(ctx->vddi);
++	if (ret)
++		return ret;
++
++	usleep_range(1000, 2000);
++
++	ret = regulator_enable(ctx->vdd);
++	if (ret)
++		goto err_vdd;
++
++	/* panel reset: active low, >= 10 us low, then 120 ms settle */
++	gpiod_set_value_cansleep(ctx->reset_gpio, 0);
++	usleep_range(10000, 12000);
++	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
++	usleep_range(120000, 130000);
++
++	gpiod_set_value_cansleep(ctx->bias_enp_gpio, 1);
++	gpiod_set_value_cansleep(ctx->bias_enn_gpio, 1);
++	usleep_range(10000, 12000);
++
++	return 0;
++
++err_vdd:
++	regulator_disable(ctx->vddi);
++	dev_err(dev, "failed to enable VDD: %d\n", ret);
++	return ret;
++}
++
++static void nt36525b_power_off(struct nt36525b *ctx)
++{
++	gpiod_set_value_cansleep(ctx->bias_enp_gpio, 0);
++	gpiod_set_value_cansleep(ctx->bias_enn_gpio, 0);
++	gpiod_set_value_cansleep(ctx->reset_gpio, 0);
++
++	regulator_disable(ctx->vdd);
++	regulator_disable(ctx->vddi);
++}
++
++static int nt36525b_prepare(struct drm_panel *panel)
++{
++	struct nt36525b *ctx = panel_to_nt36525b(panel);
++	struct mipi_dsi_device *dsi = ctx->dsi;
++	int ret;
++
++	if (ctx->prepared)
++		return 0;
++
++	ret = nt36525b_power_on(ctx);
++	if (ret)
++		return ret;
++
++	ret = mipi_dsi_dcs_exit_sleep_mode(dsi);
++	if (ret) {
++		dev_err(&dsi->dev, "failed to exit sleep mode: %d\n", ret);
++		goto err_power;
++	}
++
++	msleep(120);
++
++	ret = mipi_dsi_dcs_set_display_on(dsi);
++	if (ret) {
++		dev_err(&dsi->dev, "failed to set display on: %d\n", ret);
++		goto err_power;
++	}
++
++	msleep(20);
++	ctx->prepared = true;
++	return 0;
++
++err_power:
++	nt36525b_power_off(ctx);
++	return ret;
++}
++
++static int nt36525b_unprepare(struct drm_panel *panel)
++{
++	struct nt36525b *ctx = panel_to_nt36525b(panel);
++	int ret;
++
++	if (!ctx->prepared)
++		return 0;
++
++	ret = mipi_dsi_dcs_set_display_off(ctx->dsi);
++	if (!ret)
++		ret = mipi_dsi_dcs_enter_sleep_mode(ctx->dsi);
++
++	nt36525b_power_off(ctx);
++	ctx->prepared = false;
++
++	return ret;
++}
++
++static int nt36525b_get_modes(struct drm_panel *panel,
++			      struct drm_connector *connector)
++{
++	struct drm_display_mode *mode;
++	u32 bus_flags = 0;
++
++	mode = drm_mode_create(connector->dev);
++	if (!mode)
++		return -ENOMEM;
++
++	if (of_get_drm_panel_display_mode(panel->dev->of_node, mode, &bus_flags)) {
++		dev_dbg(panel->dev, "no DT display-timings, using defaults\n");
++		mode->clock = 76200;
++		mode->hdisplay = 720;
++		mode->hsync_start = 720 + 20;
++		mode->hsync_end = 720 + 20 + 4;
++		mode->htotal = 720 + 20 + 4 + 16;
++		mode->vdisplay = 1640;
++		mode->vsync_start = 1640 + 10;
++		mode->vsync_end = 1640 + 10 + 2;
++		mode->vtotal = 1640 + 10 + 2 + 20;
++		mode->width_mm = 68;
++		mode->height_mm = 155;
++	}
++
++	mode->type |= DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED;
++	drm_mode_set_name(mode);
++	connector->display_info.bus_flags = bus_flags;
++	drm_mode_probed_add(connector, mode);
++	return 1;
++}
++
++static const struct drm_panel_funcs nt36525b_panel_funcs = {
++	.prepare = nt36525b_prepare,
++	.unprepare = nt36525b_unprepare,
++	.get_modes = nt36525b_get_modes,
++};
++
++static int nt36525b_probe(struct mipi_dsi_device *dsi)
++{
++	struct device *dev = &dsi->dev;
++	struct nt36525b *ctx;
++	int ret;
++
++	ctx = devm_drm_panel_alloc(dev, struct nt36525b, panel,
++				   &nt36525b_panel_funcs,
++				   DRM_MODE_CONNECTOR_DSI);
++	if (IS_ERR(ctx))
++		return PTR_ERR(ctx);
++
++	ctx->dsi = dsi;
++	mipi_dsi_set_drvdata(dsi, ctx);
++
++	ctx->vddi = devm_regulator_get_optional(dev, "vddi");
++	if (IS_ERR(ctx->vddi)) {
++		if (PTR_ERR(ctx->vddi) != -ENODEV)
++			return PTR_ERR(ctx->vddi);
++		ctx->vddi = NULL;
++	}
++
++	ctx->vdd = devm_regulator_get_optional(dev, "vdd");
++	if (IS_ERR(ctx->vdd)) {
++		if (PTR_ERR(ctx->vdd) != -ENODEV)
++			return PTR_ERR(ctx->vdd);
++		ctx->vdd = NULL;
++	}
++
++	ctx->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_LOW);
++	if (IS_ERR(ctx->reset_gpio))
++		return dev_err_probe(dev, PTR_ERR(ctx->reset_gpio),
++				     "failed to get reset gpio\n");
++
++	ctx->bias_enp_gpio = devm_gpiod_get_optional(dev, "bias-enp", GPIOD_OUT_LOW);
++	if (IS_ERR(ctx->bias_enp_gpio))
++		return dev_err_probe(dev, PTR_ERR(ctx->bias_enp_gpio),
++				     "failed to get bias-enp gpio\n");
++
++	ctx->bias_enn_gpio = devm_gpiod_get_optional(dev, "bias-enn", GPIOD_OUT_LOW);
++	if (IS_ERR(ctx->bias_enn_gpio))
++		return dev_err_probe(dev, PTR_ERR(ctx->bias_enn_gpio),
++				     "failed to get bias-enn gpio\n");
++
++	ret = drm_panel_of_backlight(&ctx->panel);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to get backlight\n");
++
++	drm_panel_add(&ctx->panel);
++
++	dsi->mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_BURST |
++			  MIPI_DSI_MODE_VIDEO_SYNC_PULSE | MIPI_DSI_MODE_LPM;
++	dsi->format = MIPI_DSI_FMT_RGB888;
++	dsi->lanes = 4;
++
++	ret = mipi_dsi_attach(dsi);
++	if (ret) {
++		drm_panel_remove(&ctx->panel);
++		return dev_err_probe(dev, ret, "failed to attach dsi\n");
++	}
++
++	return 0;
++}
++
++static void nt36525b_remove(struct mipi_dsi_device *dsi)
++{
++	struct nt36525b *ctx = mipi_dsi_get_drvdata(dsi);
++
++	mipi_dsi_detach(dsi);
++	drm_panel_remove(&ctx->panel);
++}
++
++static const struct of_device_id nt36525b_of_match[] = {
++	{ .compatible = "novatek,nt36525b" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, nt36525b_of_match);
++
++static struct mipi_dsi_driver nt36525b_driver = {
++	.probe = nt36525b_probe,
++	.remove = nt36525b_remove,
++	.driver = {
++		.name = "panel-novatek-nt36525b",
++		.of_match_table = nt36525b_of_match,
++	},
++};
++module_mipi_dsi_driver(nt36525b_driver);
++
++MODULE_AUTHOR("KE7 mainline port");
++MODULE_DESCRIPTION("Novatek NT36525B DSI panel (Tecno Spark 6)");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/input/touchscreen/novatek-nvt-ts-core.c b/drivers/input/touchscreen/novatek-nvt-ts-core.c
+index 473e4067c..3403bcab3 100644
+--- a/drivers/input/touchscreen/novatek-nvt-ts-core.c
++++ b/drivers/input/touchscreen/novatek-nvt-ts-core.c
+@@ -108,7 +108,14 @@ static int nvt_ts_start(struct input_dev *dev)
+ 	}
+ 
+ 	enable_irq(data->irq);
+-	gpiod_set_value_cansleep(data->reset_gpio, 0);
++	if (data->reset_gpio) {
++		gpiod_set_value_cansleep(data->reset_gpio, 1);
++		msleep(15);
++		gpiod_set_value_cansleep(data->reset_gpio, 0);
++		msleep(30);
++	} else {
++		gpiod_set_value_cansleep(data->reset_gpio, 0);
++	}
+ 
+ 	ret = nvt_ts_upload_firmware(data);
+ 	if (ret) {
+@@ -265,6 +272,14 @@ int nvt_ts_probe(struct device *dev, int irq, struct regmap *regmap,
+ 		return dev_err_probe(dev, error, "failed to request reset GPIO\n");
+ 	}
+ 
++	/* Hardware reset pulse to wake controller and enter bootloader cleanly */
++	if (data->reset_gpio) {
++		gpiod_set_value_cansleep(data->reset_gpio, 1);
++		msleep(15);
++		gpiod_set_value_cansleep(data->reset_gpio, 0);
++		msleep(30);
++	}
++
+ 	error = nvt_ts_upload_firmware(data);
+ 	if (error) {
+ 		gpiod_set_value_cansleep(data->reset_gpio, 1);
+diff --git a/drivers/input/touchscreen/novatek-nvt-ts-spi.c b/drivers/input/touchscreen/novatek-nvt-ts-spi.c
+index 163ad8298..470c35c87 100644
+--- a/drivers/input/touchscreen/novatek-nvt-ts-spi.c
++++ b/drivers/input/touchscreen/novatek-nvt-ts-spi.c
+@@ -274,7 +274,7 @@ static int nvt_ts_spi_upload_firmware(const struct nvt_ts_data *data,
+ 
+ 	ret = regmap_read_poll_timeout(
+ 		data->regmap, mem_map->event_buffer | NVT_TS_RESET_STATUS_START,
+-		status, status == 0xa0, 10000, 100000);
++		status, (status >= 0xa0 && status <= 0xaf), 10000, 300000);
+ 	if (ret) {
+ 		dev_err(dev, "firmware failed to boot, status: 0x%02x\n",
+ 			status);
+diff --git a/drivers/power/reset/Kconfig b/drivers/power/reset/Kconfig
+index 7cdbf1ff1..e01d10cf6 100644
+--- a/drivers/power/reset/Kconfig
++++ b/drivers/power/reset/Kconfig
+@@ -197,7 +197,7 @@ config POWER_RESET_MT6323
+ 	  Say Y if you have a board where MT6323 could be found.
+ 
+ config POWER_RESET_MT6358
+-	bool "MediaTek MT6358 power-off driver"
++	tristate "MediaTek MT6358 power-off driver"
+ 	depends on MFD_MT6397
+ 	help
+ 	  The power-off driver is responsible for externally shutdown down
+diff --git a/drivers/power/reset/mt6358-poweroff.c b/drivers/power/reset/mt6358-poweroff.c
+index 952dc6d85..fd09fa01c 100644
+--- a/drivers/power/reset/mt6358-poweroff.c
++++ b/drivers/power/reset/mt6358-poweroff.c
+@@ -1,9 +1,9 @@
+ // SPDX-License-Identifier: GPL-2.0
+ /*
+- * Power off through MediaTek PMIC
++ * Power off through MediaTek MT6358 PMIC
+  *
+  * Copyright (C) 2018 MediaTek Inc.
+- *
++ * Copyright (C) 2025 Roman Vivchar
+  */
+ 
+ #include <linux/err.h>
+@@ -14,74 +14,207 @@
+ #include <linux/mfd/mt6397/rtc.h>
+ #include <linux/mfd/mt6358/registers.h>
+ #include <linux/reboot.h>
++#include <linux/delay.h>
++#include <linux/io.h>
++
++#define MT6358_PWRC_BASE      0x0588
++
++#define PWRAP_WACS2_CMD    0xC20
++#define PWRAP_WACS2_RDATA  0xC24
++#define PWRAP_WACS2_VLDCLR 0xC28
++
++#define MT6358_TOP_TMA_KEY    0x03a8
++#define MT6358_TMA_KEY        0x9ca7
++#define MT6358_PSEQ_ELR11     0x0a62
++#define PMIC_RG_SDN_DLY_ENB   BIT(10)
++
++#define RTC_PROT_UNLOCK1      0x9136
++#define RTC_PROT_UNLOCK2      0x586a
++
++#define PMIC_PWREN_MASK       0x1
++#define PMIC_PWREN_SHIFT      0
++#define RTC_BBPU_PWREN        (PMIC_PWREN_MASK << PMIC_PWREN_SHIFT)
++
++#define PMIC_BBPU_CLR_MASK    0x1
++#define PMIC_BBPU_CLR_SHIFT   1
++#define RTC_BBPU_CLR          (PMIC_BBPU_CLR_MASK << PMIC_BBPU_CLR_SHIFT)
++
++#ifndef RTC_AL_MASK_DOW
++#define PMIC_DOW_MSK_MASK     0x1
++#define PMIC_DOW_MSK_SHIFT    4
++#define RTC_AL_MASK_DOW       (PMIC_DOW_MSK_MASK << PMIC_DOW_MSK_SHIFT)
++#endif
++
++#define RTC_K_EOSC_RSV_0      (1U << 8)
++#define RTC_K_EOSC_RSV_2      (1U << 10)
++
++#define PMIC_RELOAD_MASK      0x1
++#define PMIC_RELOAD_SHIFT     5
++#define RTC_BBPU_RELOAD       (PMIC_RELOAD_MASK << PMIC_RELOAD_SHIFT)
++
++#define PMIC_CLRPKY_MASK      0x1
++#define PMIC_CLRPKY_SHIFT     4
++#define RTC_BBPU_CLRPKY       (PMIC_CLRPKY_MASK << PMIC_CLRPKY_SHIFT)
+ 
+ struct mt6358_pwrc {
+ 	struct device *dev;
+ 	struct regmap *regmap;
++	void __iomem *pwrap_base;
+ 	u32 base;
+ };
+ 
+-#define pwrap_write(adr, wdata) writel(((1 << 31) | (((adr) >> 1) << 16) | (wdata)), base + 0xC20);
++static int pwrap_wacs2_write(void __iomem *base, u32 adr, u32 wdata)
++{
++	int timeout = 50000;
++	u32 val;
++
++	/* 1. Wait until WACS2 FSM is IDLE */
++	while (timeout--) {
++		val = readl_relaxed(base + PWRAP_WACS2_RDATA);
++		if (((val >> 16) & 0x7) == 6) /* WFVLDCLR */
++			writel_relaxed(1, base + PWRAP_WACS2_VLDCLR);
++		if (((val >> 16) & 0x7) == 0) /* IDLE */
++			break;
++		udelay(1);
++	}
++
++	if (timeout <= 0)
++		return -EBUSY;
++
++	/* 2. Issue write command */
++	writel_relaxed((1U << 31) | (((adr) >> 1) << 16) | (wdata & 0xffff),
++		       base + PWRAP_WACS2_CMD);
++
++	/* 3. Wait until command finishes and returns to IDLE */
++	timeout = 50000;
++	while (timeout--) {
++		val = readl_relaxed(base + PWRAP_WACS2_RDATA);
++		if (((val >> 16) & 0x7) == 6)
++			writel_relaxed(1, base + PWRAP_WACS2_VLDCLR);
++		if (((val >> 16) & 0x7) == 0)
++			break;
++		udelay(1);
++	}
++
++	return 0;
++}
++
++static int pwrap_wacs2_read(void __iomem *base, u32 adr, u32 *rdata)
++{
++	int timeout = 50000;
++	u32 val;
++
++	/* 1. Wait until WACS2 FSM is IDLE */
++	while (timeout--) {
++		val = readl_relaxed(base + PWRAP_WACS2_RDATA);
++		if (((val >> 16) & 0x7) == 6) /* WFVLDCLR */
++			writel_relaxed(1, base + PWRAP_WACS2_VLDCLR);
++		if (((val >> 16) & 0x7) == 0) /* IDLE */
++			break;
++		udelay(1);
++	}
++
++	if (timeout <= 0)
++		return -EBUSY;
++
++	/* 2. Issue read command: bit 31 is 0 for read */
++	writel_relaxed(((adr >> 1) << 16), base + PWRAP_WACS2_CMD);
++
++	/* 3. Wait until data is valid: FSM enters WFVLDCLR (state 6) */
++	timeout = 50000;
++	while (timeout--) {
++		val = readl_relaxed(base + PWRAP_WACS2_RDATA);
++		if (((val >> 16) & 0x7) == 6)
++			break;
++		udelay(1);
++	}
++
++	*rdata = val & 0xffff;
++	writel_relaxed(1, base + PWRAP_WACS2_VLDCLR);
++	return 0;
++}
++
++static void pmic_wrtgr(void __iomem *base)
++{
++	u32 val;
++	int timeout = 50000;
++
++	pwrap_wacs2_write(base, MT6358_RTC_WRTGR, 1);
++	while (timeout--) {
++		if (pwrap_wacs2_read(base, MT6358_RTC_BBPU, &val) == 0) {
++			if (!(val & BIT(6))) /* CBUSY clear */
++				break;
++		}
++		udelay(5);
++	}
++}
+ 
+ static int mt6358_do_pwroff(struct sys_off_data *data)
+ {
+ 	struct mt6358_pwrc *pwrc = data->cb_data;
+-	unsigned int val;
+-	int ret;
+-	void* base = ioremap(0x1000d000, 0xc30);
+-
+-#define PMIC_BBPU_2SEC_EN_MASK                               0x1
+-#define PMIC_BBPU_2SEC_EN_SHIFT                              8
+-#define RTC_BBPU_2SEC_EN				(PMIC_BBPU_2SEC_EN_MASK << PMIC_BBPU_2SEC_EN_SHIFT)
+-
+-#define PMIC_BBPU_AUTO_PDN_SEL_MASK                          0x1
+-#define PMIC_BBPU_AUTO_PDN_SEL_SHIFT                         6
+-#define RTC_BBPU_AUTO_PDN_SEL			(PMIC_BBPU_AUTO_PDN_SEL_MASK << PMIC_BBPU_AUTO_PDN_SEL_SHIFT)
+-	//regmap_read(pwrc->regmap, pwrc->base + 0x18, &val); // + AL_SEC
+-	//pwrap_write(MT6358_RTC_AL_SEC, (val & ~RTC_BBPU_2SEC_EN) & ~RTC_BBPU_AUTO_PDN_SEL);
+-
+-	//pwrap_write(MT6358_RTC_WRTGR, 1);
+-	//mdelay(10);
+-
+-#define RTC_BBPU_PWREN				(PMIC_PWREN_MASK << PMIC_PWREN_SHIFT)
+-#define PMIC_PWREN_MASK                                      0x1
+-#define PMIC_PWREN_SHIFT                                     0
+-
+-#define PMIC_BBPU_CLR_MASK                                   0x1
+-#define PMIC_BBPU_CLR_SHIFT                                  1
+-#define RTC_BBPU_CLR				(PMIC_BBPU_CLR_MASK << PMIC_BBPU_CLR_SHIFT)
+-	pwrap_write(MT6358_RTC_BBPU, RTC_BBPU_KEY | RTC_BBPU_PWREN | RTC_BBPU_CLR);
+-
+-#define PMIC_DOW_MSK_MASK                                    0x1
+-#define PMIC_DOW_MSK_SHIFT                                   4
+-#define RTC_AL_MASK_DOW				(PMIC_DOW_MSK_MASK << PMIC_DOW_MSK_SHIFT)
+-	pwrap_write(MT6358_RTC_AL_MASK, RTC_AL_MASK_DOW);
+-	mdelay(10);
+-	pwrap_write(MT6358_RTC_WRTGR, 1);
+-	mdelay(10);
+-
+-#define RTC_K_EOSC_RSV_0				(1U << 8)
+-#define RTC_K_EOSC_RSV_2				(1U << 10)
+-	pwrap_write(MT6358_RTC_AL_YEA, RTC_K_EOSC_RSV_0 | RTC_K_EOSC_RSV_2);
+-	pwrap_write(MT6358_RTC_WRTGR, 1);
+-	mdelay(10);
+-
+-	//pwrap_write(MT6358_RTC_BBPU, RTC_BBPU_KEY | RTC_BBPU_RELOAD);
+-	//pwrap_write(MT6358_RTC_WRTGR, 1);
+-	//mdelay(10);
+-
+-#define PMIC_RELOAD_MASK                                     0x1
+-#define PMIC_RELOAD_SHIFT                                    5
+-#define RTC_BBPU_RELOAD				(PMIC_RELOAD_MASK << PMIC_RELOAD_SHIFT)
+-	pwrap_write(MT6358_RTC_BBPU, RTC_BBPU_KEY | RTC_BBPU_RELOAD);
+-	pwrap_write(MT6358_RTC_WRTGR, 1);
+-	mdelay(10);
+-	pwrap_write(MT6358_RG_PPCCTL0, 0);
+-
+-	/* Wait some time until system down, otherwise, notice with a warn */
+-	mdelay(1000);
+-
+-	WARN_ONCE(1, "Unable to power off system\n");
++	void __iomem *base = pwrc->pwrap_base;
++	u32 val = 0;
++
++	pr_emerg("mt6358-poweroff: Triggering MT6358 PMIC power off via atomic MMIO...\n");
++
++	if (!base) {
++		pr_emerg("mt6358-poweroff: No PWRAP base!\n");
++		return NOTIFY_DONE;
++	}
++
++	/*
++	 * CRITICAL: Under machine_power_off(), local IRQs are disabled!
++	 * We CANNOT use regmap (which uses mutexes and sleeping poll).
++	 * We must ONLY use direct MMIO with udelay() busy-polling.
++	 */
++
++	/* 1. Unlock RTC write protection */
++	pwrap_wacs2_write(base, MT6358_RTC_PROT, RTC_PROT_UNLOCK1);
++	pmic_wrtgr(base);
++	pwrap_wacs2_write(base, MT6358_RTC_PROT, RTC_PROT_UNLOCK2);
++	pmic_wrtgr(base);
++
++	/* 2. Disable 2-second auto-restart and auto-power-down (clear bits 8 & 6) */
++	pwrap_wacs2_write(base, MT6358_RTC_AL_SEC, 0x24b0);
++	pmic_wrtgr(base);
++
++	/* 3. Mask Day of Week Alarm */
++	pwrap_wacs2_write(base, MT6358_RTC_AL_MASK, RTC_AL_MASK_DOW);
++	pmic_wrtgr(base);
++
++	/* 4. Configure RTC_AL_YEA */
++	pwrap_wacs2_write(base, MT6358_RTC_AL_YEA, RTC_K_EOSC_RSV_0 | RTC_K_EOSC_RSV_2);
++	pmic_wrtgr(base);
++
++	/* 5. Vendor sequence: Set RTC_BBPU to 0x4303 (KEY | CLR | PWREN) */
++	pwrap_wacs2_write(base, MT6358_RTC_BBPU, 0x4303);
++	pmic_wrtgr(base);
++
++	/* 6. Vendor sequence: Set RTC_BBPU to 0x4320 (KEY | RELOAD) */
++	pwrap_wacs2_write(base, MT6358_RTC_BBPU, 0x4320);
++	pmic_wrtgr(base);
++
++	/* 7. TMA unlock: write 0x9ca7 to MT6358_TOP_TMA_KEY (0x3a8) */
++	pwrap_wacs2_write(base, MT6358_TOP_TMA_KEY, MT6358_TMA_KEY);
++
++	/* 8. Clear PMIC_RG_SDN_DLY_ENB (bit 10 in MT6358_PSEQ_ELR11 0xa62) to enable shutdown delay */
++	if (pwrap_wacs2_read(base, MT6358_PSEQ_ELR11, &val) == 0)
++		pwrap_wacs2_write(base, MT6358_PSEQ_ELR11, val & ~PMIC_RG_SDN_DLY_ENB);
++	else
++		pwrap_wacs2_write(base, MT6358_PSEQ_ELR11, 0);
++
++	/* 9. TMA lock: write 0 to MT6358_TOP_TMA_KEY (0x3a8) */
++	pwrap_wacs2_write(base, MT6358_TOP_TMA_KEY, 0);
++
++	/* 10. Clear PMIC_RG_PWRHOLD (bit 0 in MT6358_RG_PPCCTL0 0xa08) to cut all SoC power rails */
++	pwrap_wacs2_write(base, MT6358_RG_PPCCTL0, 0);
++
++	/*
++	 * 11. Wait for hardware power cutoff.
++	 * Do NOT return NOTIFY_DONE, which causes fallback cpu_reset() / reboot.
++	 */
++	while (1)
++		wfi();
+ 
+ 	return NOTIFY_DONE;
+ }
+@@ -98,24 +231,38 @@ static int mt6358_pwrc_probe(struct platform_device *pdev)
+ 		return -ENOMEM;
+ 
+ 	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+-	if (!res)
+-		return -EINVAL;
+-
+-	pwrc->base = res->start;
+-	pwrc->regmap = mt6397_chip->regmap;
++	pwrc->base = res ? res->start : MT6358_PWRC_BASE;
++	pwrc->regmap = mt6397_chip ? mt6397_chip->regmap : NULL;
+ 	pwrc->dev = &pdev->dev;
+ 
++	/* Map PWRAP MMIO for direct access during atomic power-off */
++	pwrc->pwrap_base = ioremap(0x1000d000, 0x1000);
++	if (!pwrc->pwrap_base)
++		return -ENOMEM;
++
++	platform_set_drvdata(pdev, pwrc);
++
+ 	ret = devm_register_sys_off_handler(pwrc->dev,
+ 					    SYS_OFF_MODE_POWER_OFF,
+-					    SYS_OFF_PRIO_DEFAULT,
++					    SYS_OFF_PRIO_HIGH,
+ 					    mt6358_do_pwroff,
+ 					    pwrc);
+-	if (ret)
++	if (ret) {
++		iounmap(pwrc->pwrap_base);
+ 		return dev_err_probe(pwrc->dev, ret, "failed to register power-off handler\n");
++	}
+ 
++	dev_info(&pdev->dev, "MT6358 power-off driver registered successfully\n");
+ 	return 0;
+ }
+ 
++static void mt6358_pwrc_remove(struct platform_device *pdev)
++{
++	struct mt6358_pwrc *pwrc = platform_get_drvdata(pdev);
++	if (pwrc && pwrc->pwrap_base)
++		iounmap(pwrc->pwrap_base);
++}
++
+ static const struct of_device_id mt6358_pwrc_dt_match[] = {
+ 	{ .compatible = "mediatek,mt6358-pwrc" },
+ 	{},
+@@ -124,6 +271,7 @@ MODULE_DEVICE_TABLE(of, mt6358_pwrc_dt_match);
+ 
+ static struct platform_driver mt6358_pwrc_driver = {
+ 	.probe          = mt6358_pwrc_probe,
++	.remove         = mt6358_pwrc_remove,
+ 	.driver         = {
+ 		.name   = "mt6358-pwrc",
+ 		.of_match_table = mt6358_pwrc_dt_match,
+@@ -132,6 +280,6 @@ static struct platform_driver mt6358_pwrc_driver = {
+ 
+ module_platform_driver(mt6358_pwrc_driver);
+ 
+-MODULE_DESCRIPTION("Poweroff driver for MT6358 PMIC");
+-MODULE_AUTHOR("Me, myself and I");
+-
++MODULE_DESCRIPTION("Poweroff driver for MediaTek MT6358 PMIC");
++MODULE_AUTHOR("Roman Vivchar <rva333@protonmail.com>");
++MODULE_LICENSE("GPL");

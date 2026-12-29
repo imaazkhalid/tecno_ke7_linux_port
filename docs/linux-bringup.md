@@ -14,13 +14,19 @@ flowchart TD
 
 ---
 
+> **State note (2026-12-29):** the phone currently runs the Android 14 GSI
+> checkpoint (`docs/checkpoint.md`); the working mainline Arch/Phosh port is
+> archived in `backup/arch_state_20261025/` and is not currently flashed.
+> Last verified boot used SimpleFB and software rendering; Panfrost/DRM work
+> is tracked in `MEMORY.md`, `docs/roadmap.md` and `docs/options-newer-android.md`.
+
 ## Kernel and device tree
 
 | Item | Value |
 |---|---|
 | Kernel | mainline **6.18** (`6.18.0-gf612f7e0293a-dirty`) |
 | Arch | arm64, `CROSS_COMPILE=aarch64-linux-gnu-` |
-| Board DTS | `arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts` |
+| Board DTS | `linux/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts` (repo copy: `dts/mainline-mt6768-tecno-ke7.dts`) |
 | Stock DT (reference) | [`../dts/ke7_mt6768.dts`](../dts/ke7_mt6768.dts), [`../dts/vendor-stock.dts`](../dts/vendor-stock.dts) |
 
 Build and deploy:
@@ -132,8 +138,8 @@ Result: **1.5 A charging while USB Ethernet is active** — measured and stable.
 
 | Item | Value |
 |---|---|
-| Rootfs | ext4 on `p41` |
-| ESP | vfat on `p40`, mounted `/boot/efi` |
+| Rootfs | ext4 on SD card `KE7ROOT` (partition 2; PARTUUID `30d61490-…`); archived in `backup/arch_state_20261025/rootfs.tar.zst` |
+| ESP | vfat `p40` (512 MB), mounted `/boot` / `/boot/efi` |
 | Desktop | Phosh + Phoc (Wayland) |
 | Terminal | GNOME Console (`kgx`) |
 
@@ -146,9 +152,10 @@ emits VTE integration sequences. Fix: source `/etc/profile.d/vte.sh` at the end 
 ## GPU
 
 Mali-G52 MC2 at `0x13040000`. Panfrost works on this GPU (verified in an earlier
-install), but the mainline DT does not yet describe the GPU/OPP/DVFS setup, so the
-current system runs on software rendering (`llvmpipe`). Adding the `mali` node and
-the regulator/OPP links is the next graphics step.
+install), but the last confirmed desktop state ran on software rendering
+(`llvmpipe`) via SimpleFB. The working `linux/` tree now has a `&gpu` node and
+regulator links plus `CONFIG_DRM_PANFROST=y`, but hardware GL should be re-tested
+before relying on it.
 
 ---
 

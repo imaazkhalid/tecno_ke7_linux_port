@@ -1,11 +1,11 @@
 #!/bin/bash
 # brom_listen.sh — wait for BROM and clear the Android BCB, with connection retries.
 set -u
-REPO="/home/mk/Documents/tecno_ke7_linux_port"
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PY="$REPO/mtk-venv/bin/python"
 MTK="$REPO/mtkclient/mtk.py"
 LOG="/tmp/opencode/brom_listen.log"
-STOCK_REC="$REPO/firmware/stock_retail/KE7-H693HJKM-Q-GL-220729V478(MobiFirmware.com)/recovery.img"
+STOCK_REC="${STOCK_REC:-$REPO/firmware/stock_retail/KE7-H693HJKM-Q-GL-220729V478(MobiFirmware.com)/recovery.img}"
 mkdir -p "$REPO/backup"
 : > "$LOG"
 log() { echo "$(date +%H:%M:%S) $*" | tee -a "$LOG"; }
@@ -47,8 +47,9 @@ fi
 sz=$(stat -c%s "$REPO/backup/misc_before_bcb_clear.bin" 2>/dev/null || echo 0)
 log "misc size: $sz"
 
-"$PY" - <<'EOF' >>"$LOG" 2>&1
-p='/home/mk/Documents/tecno_ke7_linux_port/backup/misc_before_bcb_clear.bin'
+"$PY" - "$REPO/backup/misc_before_bcb_clear.bin" <<'EOF' >>"$LOG" 2>&1
+import sys
+p=sys.argv[1]
 d=bytearray(open(p,'rb').read())
 n=min(4096,len(d))
 for i in range(n): d[i]=0
@@ -61,6 +62,7 @@ if ! "$PY" "$MTK" w misc /tmp/opencode/misc_zeroed.bin >>"$LOG" 2>&1; then
   log "misc write failed"; exit 1
 fi
 
+if [ ! -f "$STOCK_REC" ]; then log "missing stock recovery: $STOCK_REC (set STOCK_REC=...)"; exit 1; fi
 log "restoring stock recovery"
 if ! "$PY" "$MTK" w recovery "$STOCK_REC" >>"$LOG" 2>&1; then
   log "recovery write failed"; exit 1

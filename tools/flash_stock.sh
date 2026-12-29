@@ -14,7 +14,13 @@ M=(mtk-venv/bin/python mtkclient/mtk.py)
 
 cd "$REPO"
 [ -f "$S/boot.img" ]      || { echo "missing stock images in $S"; exit 1; }
-[ -f "$REPO/firmware/stock/super.raw" ] || { echo "missing super.raw"; exit 1; }
+SUPER_SPARSE="$S/super.img"
+SUPER_RAW="$REPO/firmware/stock/super.raw"
+if [ ! -f "$SUPER_RAW" ]; then
+  [ -f "$SUPER_SPARSE" ] || { echo "missing $SUPER_SPARSE"; exit 1; }
+  echo "== converting sparse $SUPER_SPARSE -> $SUPER_RAW (one-time)"
+  python3 "$REPO/tools/simg2raw.py" "$SUPER_SPARSE" "$SUPER_RAW"
+fi
 
 echo "== checking BROM"
 "${M[@]}" printgpt > firmware/device_gpt_before_flash.txt 2>&1 || {
@@ -24,7 +30,7 @@ grep -qi "userdata" firmware/device_gpt_before_flash.txt || {
 
 echo "== flashing (this takes ~10-15 min for super)"
 # biggest first so a failure shows up early
-"${M[@]}" w super          "$REPO/firmware/stock/super.raw"
+"${M[@]}" w super          "$SUPER_RAW"
 "${M[@]}" w boot           "$S/boot.img"
 "${M[@]}" w recovery       "$S/recovery.img"
 "${M[@]}" w md1img         "$S/md1img.img"

@@ -1,0 +1,105 @@
+diff --git a/arch/arm/dts/mt6768-generic.dts b/arch/arm/dts/mt6768-generic.dts
+index 87917a6bf..62d49459f 100644
+--- a/arch/arm/dts/mt6768-generic.dts
++++ b/arch/arm/dts/mt6768-generic.dts
+@@ -20,8 +20,8 @@
+         status = "okay";
+     };
+ #elif defined(CONFIG_XIAOMI_LANCELOT)
+-    model = "Xiaomi Redmi 9";
+-    compatible = "xiaomi,lancelot";
++    model = "Tecno Spark 6 KE7";
++    compatible = "tecno,ke7", "mediatek,mt6768";
+ 
+     /*
+      * Console into RAM. There is no reachable UART on this phone, so without
+@@ -38,11 +38,11 @@
+ 
+     fb0: framebuffer {
+         compatible = "simple-framebuffer";
+-        reg = <0 0x7dcb0000 0 (1088 * 2340 * 4)>;
++        reg = <0 0x7e605000 0 (720 * 1640 * 4)>;
+         rot = <0>;
+-        width = <1080>;
+-        height = <2340>;
+-        stride = <(1088 * 4)>;
++        width = <720>;
++        height = <1640>;
++        stride = <(720 * 4)>;
+         format = "a8r8g8b8";
+         status = "okay";
+     };
+@@ -66,11 +66,11 @@
+      */
+     memory {
+         /*
+-         * Declare only the first contiguous region: 0x40000000 to 0x7dcb0000,
++         * Declare only the first contiguous region: 0x40000000 to 0x7e605000,
+          * where the framebuffer reservation begins. U-Boot relocates to the
+          * top of this region, so it has to be certain that it is real RAM.
+          */
+-        reg = <0 0x40000000 0 0x3dcb0000>;
++        reg = <0 0x40000000 0 0x3e605000>;
+         device_type = "memory";
+     };
+ };
+diff --git a/arch/arm/mach-mediatek/mt6768/init.c b/arch/arm/mach-mediatek/mt6768/init.c
+index b883536cc..4a7840d4d 100644
+--- a/arch/arm/mach-mediatek/mt6768/init.c
++++ b/arch/arm/mach-mediatek/mt6768/init.c
+@@ -105,7 +105,9 @@ DECLARE_GLOBAL_DATA_PTR;
+ #define MT6768_RAM_SIZE_SAFE		0x3e605000ULL
+ #define MT6768_RAM_SIZE_1G		0x40000000ULL
+ #define MT6768_RAM_SIZE_2G		0x80000000ULL
+-#define MT6768_RAM_SIZE_FULL		0xc0000000ULL
++#define MT6768_RAM_SIZE_3G		0xc0000000ULL
++#define MT6768_RAM_SIZE_4G		0x100000000ULL
++#define MT6768_RAM_SIZE_FULL		0x100000000ULL
+ 
+ #define MT6768_RAM_SIZE_CAP		MT6768_RAM_SIZE_FULL
+ #define MT6768_LANCELOT_DRAM_SIZE	MT6768_RAM_SIZE_SAFE
+@@ -114,7 +116,7 @@ DECLARE_GLOBAL_DATA_PTR;
+  * DRAM window mapped by U-Boot's MMU (= gd->ram_size from the built-in DTS).
+  * Only this range may be read/written, anything else is an access fault.
+  */
+-#define MT6768_UBOOT_MAP_SIZE		0x3dcb0000ULL
++#define MT6768_UBOOT_MAP_SIZE		0x3e605000ULL
+ 
+ /*
+  * Where the Linux dtb already sits in RAM by the time U-Boot runs.
+@@ -1005,7 +1007,7 @@ int board_late_init(void)
+ 		/* screen curves at the edges: push down a few lines to clear */
+ 		printf("\n\n\n\n\n");
+ 		printf("==================================================\n");
+-		printf("  U-Boot on Xiaomi lancelot (MT6768)\n");
++		printf("  U-Boot on Tecno Spark 6 KE7 (MT6768)\n");
+ 		printf("  %s\n", version_string);
+ 		printf("  DRAM : %llu MiB\n",
+ 		       (unsigned long long)(gd->ram_size >> 20));
+diff --git a/configs/mt6768_defconfig b/configs/mt6768_defconfig
+index 4483770b7..3c8b4ca9b 100644
+--- a/configs/mt6768_defconfig
++++ b/configs/mt6768_defconfig
+@@ -36,7 +36,10 @@ CONFIG_HUSH_PARSER=y
+ CONFIG_SYS_CBSIZE=256
+ CONFIG_SYS_PBSIZE=276
+ # CONFIG_PSCI_RESET is not set
+-# CONFIG_EFI_LOADER is not set
++CONFIG_EFI_LOADER=y
++CONFIG_CMD_BOOTEFI=y
++CONFIG_CMD_BOOTEFI_BOOTMGR=y
++CONFIG_EFI_PARTITION=y
+ # CONFIG_DISPLAY_BOARDINFO is not set
+ # CONFIG_ARCH_FIXUP_FDT_MEMORY is not set
+ CONFIG_CMD_MMC=y
+@@ -74,8 +77,8 @@ CONFIG_SYS_WHITE_ON_BLACK=y
+ CONFIG_CONSOLE_MUX=y
+ CONFIG_BOARD_EARLY_INIT_F=y
+ CONFIG_BOARD_LATE_INIT=y
+-CONFIG_BOOTDELAY=2
+-CONFIG_BOOTCOMMAND="echo ==== copying dtb somewhere safe ====; cp.b 0x4a080000 0x60000000 0x10000; echo ==== BOOTI LINUX 6.18 ====; sleep 3; booti 0x47c80000 - 0x60000000; echo ==== BOOTI FAILED, RESET IN 30s ====; sleep 30; reset"
++CONFIG_BOOTDELAY=3
++CONFIG_BOOTCOMMAND="echo ==== MT6768 UEFI FIRMWARE (TECNO KE7) ====; mmc dev 0; if load mmc 0:40 0x48000000 /EFI/BOOT/BOOTAA64.EFI; then echo ==== LAUNCHING SYSTEMD-BOOT ====; bootefi 0x48000000; fi; echo ==== FALLBACK: BOOTI ====; cp.b 0x4a080000 0x60000000 0x10000; booti 0x47c80000 - 0x60000000; echo ==== BOOT FAILED, RESET IN 15s ====; sleep 15; reset"
+ CONFIG_USE_BOOTCOMMAND=y
+ CONFIG_CMD_FASTBOOT=y
+ CONFIG_USB_FUNCTION_FASTBOOT=y

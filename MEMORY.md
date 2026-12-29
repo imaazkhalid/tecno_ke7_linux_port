@@ -8,7 +8,7 @@ One-page operational memory. Detailed narrative lives in `docs/`; this file is t
 An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB IDs,
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
-**Last updated:** 2026-12-28 12:35 — UI smoothness fixed & documented; vSIM disable attempt reverted (SystemUI crash); DT2W clarified; see §16-18.
+**Last updated:** 2026-12-29 — workspace consolidated + options/mainline-for-Android analysis documented; see §22. (Earlier: §16-21 fixes/checkpoint.)
 
 
 > **DIRECTION CHANGE (2026-10-31 19:40):** the Linux port is **parked, not abandoned**.
@@ -1142,8 +1142,8 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
   ~21 ms for HWC release, Drawing 16 ms, SF present ~13 ms; dmesg still formats
   ~270 sched-rt lines/s into ring buffer). Normal app scrolling is 60 fps now.
 - Other stock ROMs: vnrom.net lists KE7 V060/V074/V438/V444/V450/V472/V478;
-  V472→V478 incremental OTA downloaded to
-  `/run/media/mk/Backup/stock_fw/V472-to-V478_OTA.zip` (Google Drive V478 links
+  V472→V478 incremental OTA saved at
+  `firmware/ota/V472-to-V478_OTA.zip` (moved into repo 2026-12-29; formerly `/run/media/mk/Backup/stock_fw/`; Google Drive V478 links
   quota-blocked, MediaFire Cloudflare-blocked). V060 vs V398 display blobs differ
   (hwcomposer, gralloc, composer impl, libGLES_mali, fpsgo.ko) but HAL swap not
   needed for the stall fix.
@@ -1295,3 +1295,48 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
 - **Checkpoint impact:** `raw/dtbo.img` replaced with patched image; metadata
   (`getprop`, settings, packages, isub, Magisk state, partition hashes) refreshed
   at 13:34; final `userdata.chunks.gz` refresh now includes `qs_transparency=100`.
+
+
+## 22. Workspace consolidation + next-options analysis (2026-12-29)
+
+- **Full workspace map:** `docs/workspace.md` (tracked vs local-only trees, backups,
+  subrepos, safety rules, known gaps). **Options analysis:** `docs/options-newer-android.md`.
+- **Mainline-for-Android answer:** mainline 6.18 is a desktop Linux kernel for KE7,
+  not an Android kernel. Checked `linux/.config`: no `ANDROID_BINDER_IPC`, no SELinux,
+  no dm-verity/device-mapper, no F2FS, no DMA-BUF heaps; `DRM_MEDIATEK` off (SimpleFB
+  only), Panfrost DT/config present but hardware GL unverified; Wi-Fi/BT/modem/audio/
+  sensors/camera/fingerprint incomplete. GSI replaces only `/system`; stock Android 10
+  vendor HALs require MTK vendor 4.14 kernel interfaces. Mainline+GSI needs a new open
+  vendor on other devices (no MT6768 precedent); Waydroid is a container on mainline
+  (needs DRM/GPU/binder) and not a phone OS. Halium keeps vendor kernel.
+- **Newer-Android options ranked:** (1) keep Android 14 checkpoint; (2) try Android 16
+  QPR2 EXT4 TrebleDroid/Doze-off/MisterZtr GSI on stock 4.14 first (AOSP netbpfload
+  gates: A15 4.19, A16 5.4/5.10, A17 5.10/5.15; community builds patch BPF gate; need
+  EXT4/VNDK 28-29; no KE7 A15+ report yet; `ro.vndk.version=29`, `ro.treble.enabled=true`
+  verified); (3) Android 17 Doze-off first builds experimental; (4) resume 4.19.325
+  port for longer-term A16/A17/LineageOS (Redmi 9/Note 9 have LOS 23.2/24 on 4.19);
+  (5) custom ROM from source (high effort; transsion-mt6768-devs tree only older LOS20);
+  (6) mainline Linux/Waydroid; (7) mainline open-vendor Android (extreme).
+- **Repo organization fixes:** synced `dts/mainline-mt6768-tecno-ke7.dts` and
+  `configs/{linux-6.18-ke7.config,u-boot-ke7.config}` from live trees; added
+  `configs/ke7_defconfig`; generated complete `patches/linux/0001..0011` and
+  `patches/u-boot/0001..0005`, verified apply clean against fork bases
+  (`linux` origin/6.18 `c75a6bdd2`, `u-boot` origin/master `0f587c97b`) and byte-identical
+  to working trees; removed ignored `kernel-patches/`; fixed `.gitignore` so
+  `/linux/` and `/u-boot/` don't hide `patches/linux`/`patches/u-boot`.
+- **Moved into project folder:** V472→V478 OTA zip to `firmware/ota/`; old vendor
+  extraction to `hardware-dump/vendor-v060-extracted-20261228/`; canonical agent
+  instructions moved to `docs/reference/opencode-instructions.md` with symlink from
+  `/home/mk/.config/opencode/instructions/tecno-ke7.md`; removed duplicate
+  `~/hwparam.json`; archived dead desktop META shortcuts + stale `.ai` rules under
+  `backup/legacy/`; moved loose `shell_none` to `logs/shell_none-20261028.txt`.
+- **Fixed move fallout:** all `firmware/stock/bin/*` symlinks now relative and valid;
+  `logo.img`→`logo.bin`; `flash_stock.sh` auto-converts sparse V060 `super.img` to
+  `firmware/stock/super.raw` on demand; `tools/{brom_listen,brom_recover,fastboot_recover}.sh`
+  no longer hard-code `/home/mk/Documents/...`, fixed misc path/fastboot path and
+  missing recovery guard; venv shebangs/pyvenv/pth rewritten to external-drive path.
+- **Still missing / caveats:** V478 full retail package (`firmware/stock_retail/...`)
+  is not on disk (only V060 full + V472→V478 OTA); `ke7_dump` git index mismatched
+  (leave read-only); huge duplicates left untouched (roms images, flash_images
+  iterations, root U-Boot images, overlapping backups) as listed in docs/workspace.md.
+- **Phone untouched today:** still on Android 14 DerpFest checkpoint; no flashes/reboots.

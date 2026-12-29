@@ -6,6 +6,13 @@
 > **Current Milestone Achieved:** Pure 64-bit Mainline Linux 6.18 with SimpleDRM, Panfrost Mali-G52 GPU, MT6358 PMIC, and eMMC booting into Arch Linux ARM userspace (`/dev/mmcblk0p43`).  
 > **Strategic Objective:** Maintain a reliable, fully reproducible pipeline to forward-port future mainline kernel trees (Linux 6.19, 6.20, and Linux 7.x+) to this device with minimal manual intervention.
 
+> **Historical design guide / partly superseded (note added 2026-12-29).**
+> Current verified state and caveats live in [`../../MEMORY.md`](../../MEMORY.md),
+> [`../linux-bringup.md`](../linux-bringup.md) and [`../options-newer-android.md`](../options-newer-android.md).
+> The patch series and configs moved to `patches/linux/` and `configs/`;
+> references below were updated, but some status claims (GPU/DRM, rootfs
+> location) are historical — check MEMORY.md before acting.
+
 ---
 
 ## Table of Contents
@@ -132,7 +139,7 @@ The boot process follows an open, PC-like boot chain designed to decouple Linux 
 
 ## 3. Patch Series Repository (Ordered 0001–0009)
 
-The patch series is stored at `kernel-patches/ke7-mainline/`:
+The patch series is stored at `patches/linux/` (see `patches/README.md` for the fork base commits and the additional 0010/0011 patches):
 
 | Patch # | Patch File | Subsystem | Description |
 |---|---|---|---|
@@ -150,7 +157,7 @@ The patch series is stored at `kernel-patches/ke7-mainline/`:
 
 ## 4. Kernel Configuration Best Practices
 
-A clean, reproducible defconfig is saved at `kernel-patches/ke7-mainline/tecno_ke7_defconfig`.
+A clean, reproducible defconfig is saved at `configs/ke7_defconfig`.
 
 ### Essential Configuration Flags
 ```ini
@@ -189,20 +196,25 @@ CONFIG_DEVTMPFS_MOUNT=y
 
 When Linux 7.x (or any future kernel release `X.Y`) is released:
 
-1. **Clone the Upstream Tree:**
+1. **Start from the current fork base (see `patches/README.md`):**
    ```bash
-   git clone --branch v7.0 https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git linux-7.0
+   # Base has shared MT6768 SoC support not present in plain torvalds/linux.
+   git clone -b 6.18 https://github.com/mt6768-mainline/linux linux-7.0
    cd linux-7.0
+   git checkout c75a6bdd2a48359f1f099e5dc26859a4e8a6613d
    ```
+   For a future upstream kernel, forward-port the series only after MT6768 SoC
+   support is present in that tree; the series is raw `git apply` patches, not
+   `git am` mailboxes.
 2. **Apply the KE7 Patch Series:**
    ```bash
-   git am ~/tecno_ke7_linux_port/kernel-patches/ke7-mainline/*.patch
+   for p in patches/linux/*.patch; do git apply "$p"; done
    ```
    *(If any conflicts occur, inspect the PMIC IRQ or ADC scale functions; upstream may have merged similar fixes).*
-3. **Load the KE7 Defconfig:**
+3. **Load the KE7 Config:**
    ```bash
-   cp ~/tecno_ke7_linux_port/kernel-patches/ke7-mainline/tecno_ke7_defconfig arch/arm64/configs/tecno_ke7_defconfig
-   make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- tecno_ke7_defconfig
+   cp configs/linux-6.18-ke7.config .config
+   make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
    ```
 4. **Compile Kernel & Device Tree:**
    ```bash

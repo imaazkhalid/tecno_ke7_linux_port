@@ -9,6 +9,14 @@
 
 ---
 
+> **Local workspace copies (2026-12-29):** the full **V060** MobileGuru4 package is
+> unpacked under `firmware/stock/Tecno Spark 6 (KE7-H693GHIJKM-Q-GL-200617V060)_MobileGuru4.com/`
+> with helpers in `firmware/stock/bin/`; the incremental **V472→V478 OTA**
+> is at `firmware/ota/V472-to-V478_OTA.zip`. The full **V478** retail archive
+> referenced by this page (`firmware/stock_retail/...`) is **not currently
+> present** on the external drive, and `firmware/stock/super.raw` is generated
+> on demand by `tools/flash_stock.sh` from the sparse V060 `super.img`.
+
 ## 1. Exact build
 
 | Item | Value |

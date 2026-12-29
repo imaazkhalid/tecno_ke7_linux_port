@@ -1,10 +1,9 @@
 # --- local build trees / separate repos (never publish) ---
-linux/
-u-boot/
+/linux/
+/u-boot/
 downstream-src/
 mt6768-mainline-notes/
 wifi-port/
-kernel-patches/
 arch_config/
 mtkclient/
 mtk-venv/

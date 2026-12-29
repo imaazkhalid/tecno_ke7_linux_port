@@ -11,6 +11,7 @@
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/leds/common.h>
 #include <dt-bindings/pinctrl/mediatek,mt6768-pinfunc.h>
+#include <dt-bindings/pinctrl/mt65xx.h>
 #include <dt-bindings/iio/adc/mediatek,mt6358-auxadc.h>
 #include <dt-bindings/iio/adc/mediatek,mt6370_adc.h>
 #include <dt-bindings/power/mt6768-power.h>
@@ -590,5 +591,91 @@
 	 * byte-identical to the vendor's reply stream.
 	 */
 	md1_sim2_hot_plug_eint: md1_sim2_hot_plug_eint {
+	};
+};
+
+/*
+ * MIPI-DSI panel: Novatek NT36525B (720x1640 BOE, 4 lanes, burst video).
+ *
+ * The porch values below are working defaults derived from the 228.5 MHz DSI
+ * clock.  The exact values live in the vendor bootloader; use the DT
+ * "display-timings" node to calibrate without rebuilding the kernel.
+ */
+&dsi0 {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	panel@0 {
+		compatible = "novatek,nt36525b";
+		reg = <0>;
+
+		reset-gpios = <&pio 45 GPIO_ACTIVE_LOW>;
+		bias-enp-gpios = <&pio 153 GPIO_ACTIVE_HIGH>;
+		bias-enn-gpios = <&pio 152 GPIO_ACTIVE_HIGH>;
+		vddi-supply = <&mt6358_vio18_reg>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&dsi_out>;
+			};
+		};
+
+		display-timings {
+			native-mode = <&panel_timing>;
+
+			panel_timing: timing0 {
+				clock-frequency = <76243000>;
+				hactive = <720>;
+				vactive = <1640>;
+				hfront-porch = <16>;
+				hback-porch = <20>;
+				hsync-len = <4>;
+				vfront-porch = <20>;
+				vback-porch = <10>;
+				vsync-len = <2>;
+			};
+		};
+	};
+};
+
+/*
+ * microSD slot (MSDC1) — used for the Linux rootfs while Android stays on eMMC.
+ * Pin numbers are the MT6768 MSDC1 group (same as Xiaomi MT6769 boards).
+ */
+&mmc1 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&mmc1_default_pins>;
+	bus-width = <4>;
+	max-frequency = <50000000>;
+	cap-sd-highspeed;
+	sd-uhs-sdr12;
+	sd-uhs-sdr25;
+	no-mmc;
+	no-sdio;
+	broken-cd;
+	vmmc-supply = <&mt6358_vmch_reg>;
+	vqmmc-supply = <&mt6358_vmc_reg>;
+};
+
+&pio {
+	mmc1_default_pins: mmc1-default-pins {
+		pins-cmd-dat {
+			pinmux = <PINMUX_GPIO164__FUNC_MSDC1_DAT0>,
+				 <PINMUX_GPIO163__FUNC_MSDC1_DAT1>,
+				 <PINMUX_GPIO162__FUNC_MSDC1_DAT2>,
+				 <PINMUX_GPIO161__FUNC_MSDC1_DAT3>,
+				 <PINMUX_GPIO170__FUNC_MSDC1_CMD>;
+			input-enable;
+			drive-strength = <MTK_DRIVE_4mA>;
+			bias-pull-up = <MTK_PUPD_SET_R1R0_01>;
+		};
+
+		pins-clk {
+			pinmux = <PINMUX_GPIO171__FUNC_MSDC1_CLK>;
+			drive-strength = <MTK_DRIVE_4mA>;
+			bias-pull-down = <MTK_PUPD_SET_R1R0_10>;
+		};
 	};
 };
