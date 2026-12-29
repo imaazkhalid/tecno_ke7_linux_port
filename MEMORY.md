@@ -8,8 +8,9 @@ One-page operational memory. Detailed narrative lives in `docs/`; this file is t
 An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB IDs,
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
-**Last updated:** 2026-12-29 — 4.19.325 v75 boots Android 14 UI with
-SurfaceFlinger/USB/ADB, battery fallback and watchdog keepalive; see §24.8.
+**Last updated:** 2026-12-29 — 4.19.325 v77 boots Android 14 UI with
+SurfaceFlinger/USB/ADB, working Novatek touch, fixed backlight scaling,
+battery fallback and watchdog keepalive; see §24.8-24.9.
 (Earlier: workspace consolidation §22, §16-21 fixes/checkpoint.)
 
 
@@ -1712,3 +1713,61 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
   dmesg at t=101.8 s: `ke7_wdt: system_server stable pid=1551 t=101808ms ->
   keepalive forever`. Phone left running on v75; stock fallback is
   `flash_images/boot_magisk31.img` (DA/preloader flash path above).
+- **Keepalive confirmed past 600 s (21:05):** same boot_id `0073af67-...`,
+  uptime 668.97 s, `ke7_wdt: hb 6000 t=648744ms mode=0x15`; no reset.
+
+### 24.9 v76-v77: Novatek touch enabled + backlight scaling fixed; power off/on verified (2026-12-29 21:05-21:24)
+
+- **Reported after v75:** screen rendered lock screen but touch did nothing;
+  pressing power off then on showed a black screen and it went dark again.
+- **Root causes:**
+  - **Touch:** no touch driver built (`# CONFIG_TOUCHSCREEN_NT36xxx_HOSTDL_SPI
+    is not set`) and downstream `mt6768.dts` had no SPI2 touch node
+    (`spi2.0` did not exist); `/proc/bus/input/devices` had only ACCDET and
+    mtk-kpd. Vendor DTB `dts/vendor-stock.dts` has
+    `spi2@11012000/touch@0` compatible `"novatek,NVT-ts-spi"`; known-good
+    firmware already on device: `/vendor/firmware/novatek_ts_fw.bin` md5
+    `f3b27aef49ac43ec70407a8d8586cf97`.
+  - **Black screen:** vendor lights HAL writes 0..255 to
+    `/sys/class/leds/lcd-backlight/brightness`, but `mt_mt65xx_led_set` scaled
+    by `CONFIG_LIGHTNESS_MAPPING_VALUE` (was 255 = no-op), so PWM
+    `level_1024` was 8 at auto-dim (0.8% = invisible) and 102 at default 40%
+    (10%). With `CONFIG_LIGHTNESS_MAPPING_VALUE=1023`, 0..255 maps to full
+    0..1023 range (verified value 102 -> PWM 409, 255 -> 1023). LIGHT sensor
+    also reports 0 lux constantly from the vendor HAL; auto-brightness drives
+    to minimum, so phone was switched to manual `screen_brightness_mode=0`,
+    `screen_brightness=255`.
+- **v76 (`boot-4.19-clang-v76-touch-bright.img`, 10,852,352 B, kernel #75
+  21:14:29):** enabled `CONFIG_TOUCHSCREEN_NT36xxx_HOSTDL_SPI=y` and
+  `CONFIG_LIGHTNESS_MAPPING_VALUE=1023` in `out-4.19-clang/.config` and
+  `arch/arm64/configs/vendor/mt6768_defconfig`; added `spi2_pins` pinctrl and
+  `touch@0` child in `downstream-src/arch/arm64/boot/dts/mediatek/mt6768.dts`
+  (`spi2` status okay, `#address-cells=1/#size-cells=0`, SPI2 GPIO25-28;
+  touch `spi-max-frequency=13600000`, `novatek,reset-gpio=<&pio 0 0>`,
+  `novatek,irq-gpio=<&pio 1 0x2001>`, swrst `0x03F0FE`, rd-fast `0x03F310`).
+  First v76 attempt also put `pinctrl-0 = <&touch_int_pins &touch_rst_pins>`
+  on `touch@0`: driver bind failed with `Error applying setting, reverse
+  things back`, probe `-22`, `spi2.0` unbound. Removed touch-node pinctrl;
+  driver's `gpio_request_one` configures GPIO0/1 (as stock DTB does).
+- **v77 (`boot-4.19-clang-v77-touch.img`, 10,852,352 B, kernel #76
+  21:19:46):** flashed via preloader/DA 21:20:24 (`/tmp/opencode/flash_v77_preloader.sh`),
+  ADB + `sys.boot_completed=1` at 21:22:47. Per-boot logs
+  `/data/local/traces/ke7_419_debug/03054f62d7c8/`:
+  - `[NVT-ts] nvt_ts_check_chip_ver_trim ... This is NVT touch IC`
+    (SPI chip ID read OK), `input: NVTCapacitiveTouchScreen as
+    /devices/virtual/input/input2`, `request irq 135 succeed`.
+  - Firmware boot update: `filename is novatek_ts_fw.bin`, `Update firmware
+    success! <65603 us>`, `fw_ver=0xA7`, `PID=6232`; `/proc/nvt_fw_version` =
+    `fw_ver=167, x_num=18, y_num=32, button_num=0`.
+  - Android `dumpsys input`: `Device 4: NVTCapacitiveTouchScreen`, sources
+    `KEYBOARD | TOUCHSCREEN`, direct mapper 720x1640; `/proc/interrupts` NVT-ts
+    IRQ 135 has non-zero counts (touch events arriving).
+  - Brightness: `value=102 -> level_1024=409`, `value=255 -> level_1024=1023`;
+    power-button off/on test via adb: OFF `mWakefulness=Dozing`, screen OFF,
+    brightness 0 -> ON `mWakefulness=Awake`, screen ON, brightness 255/PWM
+    1023, `[NVT-ts] nvt_ts_resume` runs.
+- **Current state:** phone left on v77, `/data` intact (F2FS compat fix kept),
+  battery fallback 50% Charging/Good, screen manual brightness 255; stock
+  fallback remains `flash_images/boot_magisk31.img` via preloader/DA. Still
+  open: LIGHT sensor reads 0 lux under vendor HAL; real fuel-gauge SoC needs
+  vendor `fuelgauged` ABI alignment (currently fallback 50%).

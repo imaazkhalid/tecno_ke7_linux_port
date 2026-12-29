@@ -172,7 +172,7 @@ sha256sum /tmp/boot_now.bin backup/arch_state_20261025/mmcblk0p30.bin
 ## 8. Workspace + next options (2026-12-29)
 
 - **Everything KE7 lives under** `/run/media/mk/Backup/Documents/tecno_ke7_linux_port` (repo root). See `docs/workspace.md` for the complete map: tracked vs local-only trees, backups, subrepos, moves done 2026-12-29, missing V478 firmware, and safety rules (do not publish firmware/backups/device-unique JSON).
-- **Current phone:** Android 14 DerpFest GSI on stock 4.14 (working checkpoint); mainline Linux 6.18 Arch port is archived in `backup/arch_state_20261025/`; 4.19.325 port is parked (`downstream-src/`, `out-4.19*/`).
+- **Current phone:** 4.19.325 **v77** kernel (`flash_images/boot-4.19-clang-v77-touch.img`) running Android 14 DerpFest GSI with SurfaceFlinger/USB/ADB, working Novatek SPI touch, fixed backlight scaling, battery fallback 50% and WDT keepalive; stock 4.14 fallback is `flash_images/boot_magisk31.img` (checkpoint-backed `/data`). Mainline Linux 6.18 Arch port is archived in `backup/arch_state_20261025/`; 4.19 port artifacts are `downstream-src/`, `out-4.19*/`.
 - **Options / mainline-for-Android analysis:** `docs/options-newer-android.md`. Key point: mainline 6.18 cannot replace the stock 4.14 vendor kernel for Android GSIs — it lacks binder/SELinux/DMABUF-heaps/dm-verity/F2FS config and common MTK HAL-driver interfaces; stock vendor HALs need the vendor kernel. Best next newer-Android experiment is an Android 16 QPR2 EXT4 TrebleDroid GSI on stock 4.14; 4.19 port is the longer-term kernel path; mainline stays Linux (Waydroid only after DRM/GPU/binder/Wi-Fi work).
 - **Mainline artifacts synced to repo:** `patches/linux/0001..0011`, `patches/u-boot/0001..0005` (verified apply clean vs fork bases, see `patches/README.md`), `dts/mainline-mt6768-tecno-ke7.dts`, `configs/linux-6.18-ke7.config`, `configs/ke7_defconfig`, `configs/u-boot-ke7.config`.
 
@@ -182,8 +182,14 @@ sha256sum /tmp/boot_now.bin backup/arch_state_20261025/mmcblk0p30.bin
   compatibility; v73 fixed GED `GE_ALLOC_STRUCT_NUM 18->10`; v74 added battery
   capacity/status fallback (fixed 50%, real fuelgauged FG ABI still mismatched)
   and boots Android 14 UI; **v75** adds WDT keepalive once `system_server` is
-  stable and boots with SurfaceFlinger/zygote/system_server, USB/ADB and
-  rendered lock screen. See MEMORY.md §24.8.
+  stable; **v76/v77** enable Novatek SPI touch (`CONFIG_TOUCHSCREEN_NT36xxx_HOSTDL_SPI=y`,
+  DTS `spi2/touch@0`, reset GPIO0, irq GPIO1, firmware `novatek_ts_fw.bin`,
+  input `NVTCapacitiveTouchScreen`) and set `CONFIG_LIGHTNESS_MAPPING_VALUE=1023`
+  so 0..255 brightness maps to full PWM 0..1023 (previous 255 made dim/min
+  backlight nearly black). Touch probe/firmware/IRQ verified, power off/on
+  returns to full brightness. See MEMORY.md §24.8-24.9. Flashing from 4.19:
+  `adb reboot bootloader` does NOT enter LK fastboot; use preloader/DA
+  (`adb reboot`, catch `0e8d:2000`, `mtk.py w boot`/`w misc`, `brom-reboot-normal.sh`).
 - Capture must use the preloader-first mtkclient flow; direct initial BROM catch
   lost the session during DA upload. `Preloader.init()` deletes `.state` in repo
   root, which breaks reattaching to DA for `brom-reboot-normal.sh`/`da` commands.
