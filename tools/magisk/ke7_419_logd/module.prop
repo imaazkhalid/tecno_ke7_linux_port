@@ -1,0 +1,6 @@
+id=ke7_419_logd
+name=KE7 4.19 Boot Log Dumper
+version=1.0
+versionCode=1
+author=mk
+description=Dumps dmesg, logcat, AVB/tombstones and ANR state to /data/local/tmp/ke7_419_debug for ~2 minutes from early boot. Used while bringing up the 4.19 kernel where USB/ADB is unavailable.

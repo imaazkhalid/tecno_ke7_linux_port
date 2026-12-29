@@ -29,6 +29,7 @@ import logging
 from mtkclient.config.mtk_config import MtkConfig
 from mtkclient.Library.mtk_class import Mtk
 from mtkclient.Library.DA.mtk_da_handler import DaHandler
+from mtkclient.Library.Partitions.gpt import GptSettings
 
 DEFAULT_RAW = ["boot", "dtbo", "recovery", "vbmeta", "vbmeta_system",
                "vbmeta_vendor", "misc", "metadata", "cache"]
@@ -90,6 +91,8 @@ def main():
                     default=os.path.join(REPO, "backup",
                                          "checkpoint-gsi-derpfest14-smooth-20261228"))
     ap.add_argument("--all-raw", action="store_true")
+    ap.add_argument("--skip-raw", action="store_true")
+    ap.add_argument("--skip-super", action="store_true")
     ap.add_argument("--skip-userdata", action="store_true")
     args = ap.parse_args()
     ckpt = args.ckpt
@@ -101,6 +104,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     config = MtkConfig(loglevel=logging.INFO, gui=None, guiprogress=None)
     config.gpt_file = None
+    config.gpt_settings = GptSettings(0, 0, 0)
     config.preloader_filename = None
     mtk = Mtk(config=config, loglevel=logging.INFO, serialportname=None)
     da = DaHandler(mtk, logging.INFO)
@@ -115,7 +119,9 @@ def main():
              if hasattr(e, "name")}
     pagesize = mtk.config.pagesize
 
-    if args.all_raw:
+    if args.skip_raw:
+        raws = []
+    elif args.all_raw:
         raws = sorted(os.path.basename(p)[:-4] for p in
                       os.listdir(raw_dir) if p.endswith(".img") and not p.startswith("mmcblk0"))
     else:
@@ -136,6 +142,8 @@ def main():
             raise SystemExit(f"write failed: {name}")
 
     for name, fname in (("super", "super.chunks.gz"), ("userdata", "userdata.chunks.gz")):
+        if name == "super" and args.skip_super:
+            continue
         if name == "userdata" and args.skip_userdata:
             continue
         p = os.path.join(chunks_dir, fname)

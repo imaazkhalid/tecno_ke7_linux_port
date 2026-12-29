@@ -177,10 +177,13 @@ sha256sum /tmp/boot_now.bin backup/arch_state_20261025/mmcblk0p30.bin
 - **Mainline artifacts synced to repo:** `patches/linux/0001..0011`, `patches/u-boot/0001..0005` (verified apply clean vs fork bases, see `patches/README.md`), `dts/mainline-mt6768-tecno-ke7.dts`, `configs/linux-6.18-ke7.config`, `configs/ke7_defconfig`, `configs/u-boot-ke7.config`.
 
 ## 4. 4.19.325 bring-up state (2026-12-29) — read MEMORY.md §24 first
-- v68 fixed FBE (`init_user0` works); Android 14 reaches SurfaceFlinger but SF
-  aborts (gralloc/binder invalid fd -1). v70 fixed v69 `mt_usb_get_property`
-  NULL-tcpc crash and changed charger/USB config, but v70 black-screens and USB
-  enumeration stopped on warm resets; see MEMORY.md §24.
+- v68 fixed FBE (`init_user0` works); v70 fixed v69 `mt_usb_get_property`
+  NULL-tcpc crash; v72 fixed F2FS `i_extra_isize=36->24` for stock 4.14
+  compatibility; v73 fixed GED `GE_ALLOC_STRUCT_NUM 18->10`; v74 added battery
+  capacity/status fallback (fixed 50%, real fuelgauged FG ABI still mismatched)
+  and boots Android 14 UI; **v75** adds WDT keepalive once `system_server` is
+  stable and boots with SurfaceFlinger/zygote/system_server, USB/ADB and
+  rendered lock screen. See MEMORY.md §24.8.
 - Capture must use the preloader-first mtkclient flow; direct initial BROM catch
   lost the session during DA upload. `Preloader.init()` deletes `.state` in repo
   root, which breaks reattaching to DA for `brom-reboot-normal.sh`/`da` commands.

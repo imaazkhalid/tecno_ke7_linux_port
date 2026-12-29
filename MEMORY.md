@@ -8,7 +8,9 @@ One-page operational memory. Detailed narrative lives in `docs/`; this file is t
 An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB IDs,
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
-**Last updated:** 2026-12-29 — workspace consolidated + options/mainline-for-Android analysis documented; see §22. (Earlier: §16-21 fixes/checkpoint.)
+**Last updated:** 2026-12-29 — 4.19.325 v75 boots Android 14 UI with
+SurfaceFlinger/USB/ADB, battery fallback and watchdog keepalive; see §24.8.
+(Earlier: workspace consolidation §22, §16-21 fixes/checkpoint.)
 
 
 > **DIRECTION CHANGE (2026-10-31 19:40):** the Linux port is **parked, not abandoned**.
@@ -22,6 +24,12 @@ hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every se
 ---
 
 ## 1. Current state
+
+> **2026-12-29:** phone currently runs 4.19.325 v75
+> (`flash_images/boot-4.19-clang-v75-wdtkeep.img`) with the restored
+> DerpFest Android 14 GSI `/data`; stock fallback is
+> `flash_images/boot_magisk31.img`. See §24.8. The table below is the
+> 2026-10-31 retail/Linux-port snapshot.
 
 | Item | Value |
 |---|---|
@@ -1621,3 +1629,86 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
   `fastboot devices` / adb and product string.
 - At 18:30:38 phone remains in DA/BROM `0e8d:0003` with `.state` present after
   the expdb dump; checkpoint `userdata`/`super` chunks verified earlier.
+
+### 24.8 v72-v75: restore, F2FS compat, GED fix, battery fallback, WDT keepalive — full Android boot (2026-12-29 18:57-20:56)
+
+- **Restore tool fixed + userdata restored (18:57):** `tools/brom-restore-checkpoint.py`
+  failed earlier because `config.gpt_settings` was `None`; now sets
+  `config.gpt_settings = GptSettings(0, 0, 0)` and supports `--skip-raw` /
+  `--skip-super`. Restored `/data` only from
+  `backup/checkpoint-gsi-derpfest14-smooth-20261228` via DA (7684 chunks,
+  7.7 GiB, rc=0). Stock `boot_magisk31.img` then booted: `sys.boot_completed=1`,
+  ADB + `/debug_ramdisk/su` root, 14.2 GB working. Minor post-restore F2FS
+  `inconsistent node block` warnings for nid 28/95 and a transient
+  `runtime-permissions.xml` crash self-healed by Android.
+- **F2FS 4.19 -> stock 4.14 compatibility (v72):** stock 4.14 rejects inodes
+  with `i_extra_isize=36` (max 24). Added `F2FS_COMPAT_EXTRA_ATTR_SIZE 24` in
+  `downstream-src/fs/f2fs/f2fs.h` and use it for new inodes in
+  `fs/f2fs/namei.c`. Image `flash_images/boot-4.19-clang-v72-f2fs24.img`;
+  verified stock 4.14 reads files created by v72/v73 (no more corruption).
+- **Log capture module (`tools/magisk/ke7_419_logd/`):** Magisk module installed
+  at `/data/adb/modules/ke7_419_logd` (system_file SELinux context), running
+  `dump.sh` from late_start. Per-boot dirs
+  `/data/local/traces/ke7_419_debug/<boot_id>/` (bootinfo, dmesg, logcat,
+  crash, tombstones; 24 x 10 s iterations; stale-lock recovery). Pull over ADB
+  after a good boot, or temporarily flash `boot_magisk31.img` via
+  preloader/DA and tar it over ADB. BROM/DA can't read encrypted `/data`;
+  `expdb` has no 4.19 kernel logs (only LK/charger/DFD).
+- **v72 SurfaceFlinger crash loop -> GED fix (v73):** v72 logs showed
+  `mali_gralloc_ion_allocate: ion_alloc failed`, `ion_alloc_fd ... ret:-19,
+  heap_type:11` (falls back to MM heap) plus
+  `GED: Failed to execute ioctl 3223873380, BridgeID(100)` and kernel
+  `[GPU/GED][ERROR]Failed to region_num, it must be 18`. Vendor
+  `libgralloc_extra.so` `ge_alloc()` calls `ged_ge_alloc(10, ...)`, so set
+  `GE_ALLOC_STRUCT_NUM 10` in
+  `downstream-src/drivers/gpu/mediatek/ged/src/ged_ge.h`. Image
+  `flash_images/boot-4.19-clang-v73-ged10.img` (10,809,344 B); v73 reached the
+  DerpFest boot animation and SF stopped crash-looping.
+- **v73 "reset" was low-battery shutdown, not panic:** logs in
+  `/tmp/opencode/ke7_v73final/ke7_419_debug/f9a4d3f7b1f1/` show
+  `Vbat=...,Soc=-1:-1`, `healthd: battery l=-1`,
+  `MTK_FG: GM3[fgauge_version_check]FG Version not match => cmds:88 86
+  table:764 664 kcmds:16 13 get:12 7,set:1016 1015`, then
+  `init: Received sys.powerctl='shutdown,battery' from pid:1598
+  (system_server)` at kernel t=99.55 s -> orderly shutdown into LK charger
+  mode `0e8d:20ff`. Vendor `fuelgauged` is incompatible with this kernel's FG
+  daemon ABI, so `gm.ui_soc` stays -1 and Android BatteryService shuts down.
+- **Battery fallback (v74):** in
+  `downstream-src/drivers/power/supply/mediatek/battery/mtk_battery.c`:
+  `bms_get_property` CAPACITY clamps invalid `gm.ui_soc` to 50;
+  `battery_get_property` CAPACITY clamps invalid `BAT_CAPACITY` to 50; STATUS
+  reports CHARGING when `upmu_get_rgs_chrdet()` is set and status was
+  DISCHARGING; CHARGE_COUNTER uses 50 when `ui_soc < 0`. **This is a fallback,
+  not a real gauge fix:** Android shows fixed level 50, status Charging while
+  plugged, health Good; voltage/temp still real (~3780 mV, ~38 C). Real SoC
+  needs aligning vendor `fuelgauged` with the 4.19 FG kernel ABI.
+- **v74 boot verified (20:45-20:48):** `flash_images/boot-4.19-clang-v74-battfix.img`
+  (10,809,344 B) flashed via LK fastboot (`/tmp/opencode/boot_v74_32m.img`,
+  32 MiB padded, + zero misc), rebooted 20:45:32. ADB online 20:47:35
+  (~110 s boot), `sys.boot_completed=1`, SurfaceFlinger `running`
+  (`SurfaceFlinger: Boot is finished`), zygote/zygote64/system_server running,
+  `sys.usb.state=adb`, `dumpsys battery` level 50, lock screen rendered on
+  display (720x1640 screenshot). Logs:
+  `/data/local/traces/ke7_419_debug/1cc638fd1e62/`; only two vendor Bluetooth
+  stack SIGABRTs, no kernel oops/panic/WARNING.
+- **600 s watchdog cutoff fixed (v75):** v74 `ke7_wdt_thread` fed the 8 s
+  TOPRGU WDT only for `ke7_hb_start + 600 s`, then reset even a healthy boot.
+  v75 `downstream-src/drivers/watchdog/mtk_wdt.c` scans tasks for
+  `system_server`; same PID seen for 15 s -> sets `boot_ok` and feeds WDT
+  forever (`ke7_wdt: system_server stable pid=... t=... -> keepalive
+  forever`). First 600 s still fed unconditionally so a hung early boot still
+  resets via the 8 s WDT. Image `flash_images/boot-4.19-clang-v75-wdtkeep.img`
+  (10,811,392 B; kernel version string `#74 ... 20:49:56`).
+- **Flashing from 4.19:** `adb reboot bootloader` under v74 did NOT enter LK
+  fastboot (normal reboot, `androidboot.bootreason=SSPM_reboot`, misc left
+  `bootonce-bootloader`; fastboot waited/timed out). Working path from 4.19:
+  `rm -f .state`; `adb reboot`; poll sysfs for preloader `0e8d:2000` (seen 6 s
+  later); `mtkclient/mtk.py w boot /tmp/opencode/boot_v75_32m.img`;
+  `w misc /tmp/opencode/zero_misc.bin`; `tools/brom-reboot-normal.sh`
+  (bypass-pwk WDT reset); ADB returns in ~2 min. Working script:
+  `/tmp/opencode/flash_v75_preloader.sh`. v75 flashed 20:53:21, booted 20:55:49.
+- **v75 verified (20:55-...):** `sys.boot_completed=1`, battery capacity 50 /
+  Charging / Good, log dir `/data/local/traces/ke7_419_debug/0073af671278/`;
+  dmesg at t=101.8 s: `ke7_wdt: system_server stable pid=1551 t=101808ms ->
+  keepalive forever`. Phone left running on v75; stock fallback is
+  `flash_images/boot_magisk31.img` (DA/preloader flash path above).
