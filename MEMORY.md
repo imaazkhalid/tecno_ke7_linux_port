@@ -1595,3 +1595,29 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
   DA reinit on a preloader port). `.state` from the successful 17:37 DA capture
   was used for the reset via `tools/brom-reboot-normal.sh`.
 
+
+### 24.7 F2FS backward-compat corruption found: stock 4.14 boot stuck (2026-12-29 18:30)
+
+- Listener armed 18:11:12 caught preloader at 18:15:40; mtkclient DA wrote
+  `flash_images/boot_magisk31.img` + zeroed `misc`, WDT reset booted stock
+  Android 14 (DerpFest boot animation) but no USB/ADB for >6 min.
+- Dumped `expdb` at 18:30 (from LK fastboot: arm `mtk.py r expdb`, `fastboot
+  reboot`; 20,971,520 B saved `/tmp/opencode/expdb_stock_stuck.bin`). Stock
+  4.14 kernel log shows repeated:
+  `F2FS-fs (mmcblk0p43): sanity_check_inode: inode (ino=10990/10991/109a6/...)
+  has corrupted i_extra_isize: 36, max: 24` (tombstoned/netd/binder), plus
+  `init: Service 'zygote' ... received signal 6` crash-loop.
+- Root cause: 4.19 downstream F2FS creates new inodes with
+  `i_extra_isize = F2FS_TOTAL_EXTRA_ATTR_SIZE` = 36 bytes (4.19
+  `struct f2fs_inode` has extra fields; `namei.c:83`), while stock 4.14 F2FS
+  max is 24. Stock 4.14 rejects every 4.19-created inode as corrupt.
+  Existing 4.14-created inodes (extra_isize 24) are accepted by 4.19 (its check
+  only rejects >36), which is why v68/v71 4.19 could boot /data. Every 4.19
+  boot damages stock compatibility -> restore /data from checkpoint before
+  stock boot; future 4.19 builds must write extra_isize=24 to stay compatible.
+- Correction: the `0e8d:201c` seen at 17:52:41 was LK fastboot (`fastboot
+  devices` active), not v71 Android USB. v71 did not enumerate USB as Android.
+  Both LK fastboot and normal Android gadget can appear as 0e8d:201c; check
+  `fastboot devices` / adb and product string.
+- At 18:30:38 phone remains in DA/BROM `0e8d:0003` with `.state` present after
+  the expdb dump; checkpoint `userdata`/`super` chunks verified earlier.
