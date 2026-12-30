@@ -44,8 +44,8 @@ and `docs/checkpoint.md`.
 | Path | Size | What it is / rules |
 |---|---:|---|
 | `backup/` | ~29 GB | All restore sets (hardlink-deduped 2026-12-29, 1267.6 MiB reclaimed). **Do not move hard-coded directory names** (see §3) |
-| `roms/` (images) | ~1.8 GB | Canonical DerpFest 14 `.img.xz` only (SHA-256 verified) + Magisk APK/logs/screenshots; derived `.img`/`.sparse.img` copies removed 2026-12-29 (decompress on demand) |
-| `firmware/` | ~5.9 GB | `stock/` = unpacked V060 package + helpers; `stock_retail/` = V478 factory component set + `bin/` (15/15 manifest files verified; factory `super.img` not downloaded, see `firmware/stock_retail/README.md`); `ota/` = V472→V478 OTA; `device_gpt_before_retail.txt` |
+| `roms/` (images) | ~6 GB | Local GSI images: DerpFest 14 canonical `.img.xz` (SHA-256 verified), PixelOS 17.0 A17 QPR2 + PixelOS 16.2 A16 QPR2 fallback (SHA-256 verified), Magisk `v31.1` APK, logs/screenshots; derived `.img`/`.sparse.img` copies removed (decompress on demand) |
+| `firmware/` | ~14 GB | `stock/` = unpacked V060 package + helpers; `stock_retail/` = full verified V478 factory set including factory zip, sparse `super.img` and `super.raw` (MD5 `70d553eb...`), `bin/` 15/15 manifest checked; `ota/` = V472→V478 OTA; `device_gpt_before_retail.txt` |
 | `flash_images/` | ~1.1 GB | Boot images: `boot_magisk31.img` (matching current phone), stock pieces, 4.19 v1-v46 iterations (referenced by docs/MEMORY), U-Boot test images |
 | `hardware-dump/` | ~1.0 GB | Hardware collection, `vendor-v060-extracted-20261228/` (moved from `/run/media/mk/Backup/tmp-old-vendor`: V060 `vendor.img`, root tree, HWC/gralloc libs) |
 | `ke7_dump/` | ~2.7 GB | Transsion MT6768 device dump repo — **fixed 2026-12-29:** full HEAD checkout (6,196 files), clean status; local LFS smudge filters disabled because `git-lfs` is not installed |
@@ -143,15 +143,12 @@ Scripts hard-code `checkpoint-gsi-derpfest14-smooth-20261228` and
 
 ## 5. Known gaps / do-not-forget
 
-- **V478 factory `super.img` only:** the V478 factory **component set** is now
-  restored and verified 15/15 in `firmware/stock_retail/`, including recovery/lk/
-  md1img for the recovery tools. Only the 2.93 GB factory `super.img` sparse
-  container (→ `super.raw`) was not downloaded due mirror throttling (~0.32 MiB/s,
-  ~2.5 h); `flash_retail.sh` therefore exits with a clear message unless
-  `firmware/stock_retail/super.raw` is supplied. Do not assume the older
-  `backup/android-full/.../super.img.zst` matches factory V478 (md5 differs); use
-  the canonical checkpoint for current restore, or `tools/flash_stock.sh` (V060)
-  for a full alternative stock flash.
+- **V478 factory set complete (2026-12-30):** `firmware/stock_retail/` has the
+  factory zip, sparse `super.img`, and `super.raw` (MD5
+  `70d553ebbcd53bc2507bc0e9fa1dbb07`, factory match), plus 15/15 manifest files.
+  Do not confuse with the older `backup/android-full/.../super.img.zst` (different
+  md5); use the canonical checkpoint for current restore, or
+  `tools/flash_retail.sh` / `tools/flash_stock.sh` for stock flashes.
 - **Do not publish** `hwparam.json` (root, includes `otp`/`meid`/`socid`/`cid`),
   `.state`, `mtkclient/hwparam.json`, `backup/` contents, firmware/GSI images, vendor
   blobs, or filled-in IMEI logs. Login/SSH config is in `~/Downloads/config`, not

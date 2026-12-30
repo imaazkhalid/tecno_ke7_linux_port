@@ -9,16 +9,16 @@
 
 ---
 
-> **Local workspace copies (updated 2026-12-29):**
+> **Local workspace copies (updated 2026-12-30):**
 > - **V478 factory component set** recovered from the MobiFirmware zip into
 >   `firmware/stock_retail/KE7-H693HJKM-Q-GL-220729V478(MobiFirmware.com)/` with
 >   the space-free `firmware/stock_retail/bin/` symlink farm. `tools/verify_firmware.sh`
 >   passes **15/15** manifest files (boot/recovery/dtbo/lk/md1img/scp/sspm/spmfw/
 >   tee/vbmeta*/logo + raw `cache.raw`/`tranfs.raw`; `zero4m.bin` helper also
->   present). The 2.93 GB factory `super.img` sparse container itself was not
->   downloaded (mirror throttled); `firmware/stock_retail/super.raw` is therefore
->   absent and `tools/flash_retail.sh` stops with a message until one is supplied.
->   See `firmware/stock_retail/README.md`.
+>   present). The factory zip **is now present** (3,031,671,724 bytes), its
+>   factory sparse `super.img` (5,052,323,816 bytes) is extracted, and converted
+>   `firmware/stock_retail/super.raw` (5,242,880,000 bytes) matches the factory
+>   MD5 `70d553ebbcd53bc2507bc0e9fa1dbb07`. See `firmware/stock_retail/README.md`.
 > - **V060 full package** unpacked under
 >   `firmware/stock/Tecno Spark 6 (KE7-H693GHIJKM-Q-GL-200617V060)_MobileGuru4.com/`
 >   with helpers in `firmware/stock/bin/`; `tools/flash_stock.sh` converts its
@@ -74,11 +74,11 @@ Verify your download before flashing:
 | `tranfs.raw` | 314,572,800 | `f8f7c35b804aad36c83a10c351985b05c2e99f276b89e46b3e31d6f031cce526` | `tranfs` |
 | `zero4m.bin` | 4,194,304 | `bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8` | helper (zeros) |
 
-> **Local V478 `super` caveat:** the factory V478 `super.img` (2.93 GB sparse
-> container in the MobiFirmware zip) is not stored locally. The
-> `backup/android-full-.../super.img.zst` backup decompresses to md5
-> `3ae24dec17b31d52a57ad4ae3177e4d2`, not the `70d553eb...` factory `super.raw`
-> md5 recorded in the project log; verify before using it for a stock flash.
+> **V478 `super` verification:** the factory sparse `super.img` from the zip is
+> stored locally and `firmware/stock_retail/super.raw` matches the factory MD5
+> `70d553ebbcd53bc2507bc0e9fa1dbb07`. The older
+> `backup/android-full-.../super.img.zst` decompresses to md5
+> `3ae24dec17b31d52a57ad4ae3177e4d2` (not factory V478); do not mix them.
 
 A full flash also needs the **`super`** image (the dynamic-partition container with
 `system`, `vendor`, `product`). It is large and comes as `super.img`/`super.raw` in
