@@ -1816,3 +1816,45 @@ upstream-porting notes: **`docs/ke7-4.19-bringup-journal.md`**.
 - **Current image:** `flash_images/boot-4.19-clang-v93-fpclk.img`.
 - **Open:** confirm fingerprint touch, physical SIM/cellular, audio routes,
   GPS lock, FM, BT `0xc5a`, camera + DTS, LIGHT, PPM log spam, defconfig sync.
+
+### 24.11 v94–v95: charger power-path fix / real charging on normal boot (2026-12-30)
+
+Full details: `docs/ke7-4.19-bringup-journal.md` §3.12.
+
+- **Problem found:** phone on v93 at 2% / 3507 mV, plugged into laptop USB
+  (480 Mbps, 500 mA SDP). Android showed `status=Charging` and AICR 500 mA but
+  battery was discharging: `battery/current_now` +~100 mA (positive = discharge
+  in this driver), `bms/current_now` +~95 mA, capacity stuck at 2%. RT9471
+  dump repeated every 10 s: `CHG_EN=1, IC_STAT=hz/sleep, STAT0..3=0x00,
+  HIDDEN_2=0xE2`; `/proc/mtk_battery_cmd/en_power_path=0`.
+- **Root cause:** `mtk_charger_probe()` in
+  `drivers/power/supply/mediatek/charger/mtk_charger.c` calls
+  `charger_manager_force_disable_power_path(info->chg1_consumer,
+  MAIN_CHARGER, true)` on every normal boot (only charger boot modes skip it).
+  `rt9471_enable_powerpath(false)` → `rt9471_enable_hz(true, HZU_PP)`; the
+  driver ANDs `hz_users[PP,BC12,OTG,VBUS_GD]`, all become true, setting RT9471
+  `FUNCTION` HZ. Chip enters HZ/sleep and ignores `CHG_EN=1`. Nothing ever
+  clears `force_disable_pp`. That is why charger-mode (powered-off) could charge
+  while Android could not.
+- **Live workaround verified on v93:** `echo 1 >
+  /proc/mtk_battery_cmd/en_power_path` cleared HZ immediately. RT9471 became
+  `IC_STAT=fast-charge`, `STAT0=0xC0` (VBUSGD=1, CHGRDY=1), `STAT1=0x40`;
+  battery voltage 3507→3844 mV, `battery/current_now` +100 mA → **-430..-473
+  mA**, `bms/current_now` +430..+473 mA, temp ~34 °C, capacity 2→3%,
+  `CHARGE_COUNTER` 100,400→150,600 µAh in ~5 min. ~450 mA net is the max a
+  500 mA laptop SDP port allows with screen off (~50 mA system load); faster
+  charging needs a wall DCP/AC charger (DTS AC limit 2.05 A).
+- **v95 built (`flash_images/boot-4.19-clang-v95-chargefix.img`, payload
+  9,956,132 B, kernel #99, second_addr 0x40f00000,
+  `/tmp/opencode/boot_v95_32m.img`), not flashed yet:**
+  1. `mtk_charger.c`: removed the probe-time force-disable power-path block.
+  2. `mtk_battery.c`: removed the fake `STATUS=CHARGING` override; `battery_update()`
+     now derives `BAT_STATUS` from VBUS + RT9471 powerpath enabled + `CHG_EN`
+     (DISCHARGING when no VBUS, NOT_CHARGING when VBUS present but charging
+     off, CHARGING when actually charging). Includes v94 charger-mode recovery
+     FG fix (`is_recovery_mode()` includes charger boot modes).
+- **Caution:** currently running v93 only charges because `/proc/mtk_battery_cmd/en_power_path`
+  was manually set to 1; a normal reboot on v93 reverts to HZ/no charging.
+  Flash v95 before rebooting to Android. Battery 3% at 11:38; wait for enough
+  charge before PixelOS GSI flash (wipes /data, needs several minutes in
+  fastbootd).
