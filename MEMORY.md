@@ -1924,7 +1924,7 @@ User paused work to turn off laptop and travel. Resume from this state.
 - **Currently installed:** v95 4.19 kernel boot image + PixelOS 16.2 Android 16
   GSI (SDK 36, `BP4A.251205.006`) on system 4,658,950,144 B + Magisk 31.1 +
   all saved modules (`ke7_419_conn`, `ke7_419_fg`, `ke7_smooth_fix`,
-  `ke7_wifi_mac`, `ke7_bootanim`; `ke7_419_logd` disabled). Root works via
+  `ke7_wifi_mac`, `ke7_bootanim`, `ke7_novsim`; `ke7_419_logd` disabled). Root works via
   `/debug_ramdisk/su`. USB debugging enabled; ADB comes up after reboot.
 - **PixelOS 17.0:** flashed successfully via fastbootd on 2026-12-30, but boot
   hangs before ADB (brief `0e8d:20ff` TrebleDroid gadget with invalid
@@ -1951,6 +1951,14 @@ User paused work to turn off laptop and travel. Resume from this state.
   wiped), BT stack on A16, SIM/cellular (no physical SIM), audio routes,
   fingerprint enrollment/unlock UI test, camera (sensor drivers not built),
   GPS/FM, charger-mode real % (v94) boot test, PixelOS 17 debugging.
+- **vSIM removed (2026-12-30):** module `ke7_novsim` disables MTK external/vSIM
+  support at post-fs-data (`ro.vendor.mtk_external_sim_support=0`,
+  `ro.vendor.mtk_external_sim_only_slots=0`,
+  `ro.vendor.mtk_persist_vsim_disabled=1`). Verified: props 0/0/1,
+  `gsm.sim.state=ABSENT,ABSENT,ABSENT` (China Unicom slot-3 vSIM gone), RIL/
+  CCCI/gsm0710muxd running, `vendor.mtk.md1.status=ready`. Real SIM still needs
+  physical card; Onic eSIM needs removable eSIM (no native eUICC on KE7).
+  Sources `tools/magisk/ke7_novsim/`, backup `backup/v95-modules/ke7_novsim/`.
 - **Boot animation fix:** GSI libbootanimation "Making animation smaller" only
   handles full-canvas frames, misplacing PixelOS trimmed 1080x2424 frames on
   720x1640. Fixed with module `ke7_bootanim` overlaying

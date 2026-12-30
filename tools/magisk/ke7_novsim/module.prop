@@ -1,0 +1,6 @@
+id=ke7_novsim
+name=KE7 Disable Vendor Persistent vSIM (China Unicom)
+version=1.0
+versionCode=1
+author=mk
+description=Disables MediaTek external/virtual SIM support so the vendor RIL stops exposing its China Unicom test vSIM on slot 3; physical SIM slots remain normal.
