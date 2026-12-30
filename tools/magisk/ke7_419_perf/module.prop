@@ -1,0 +1,6 @@
+id=ke7_419_perf
+name=KE7 4.19 Performance Fix (stop pnpmgr)
+version=1.0
+versionCode=1
+author=mk
+description=Stops vendor pnpmgr at boot on the 4.19 kernel: it busy-loops at 100% CPU because /sys/power/pnpmgr is not provided by this kernel.
