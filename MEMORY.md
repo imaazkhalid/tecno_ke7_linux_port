@@ -1917,3 +1917,46 @@ User paused work to turn off laptop and travel. Resume from this state.
   only erased it) or the old ramdisk/Magisk vs Android 17 init compatibility.
 - **Laptop state:** capture process killed; no adb/fastboot/mtkclient running;
   `.state` removed. Phone left charging/boot-looping until laptop shuts down.
+
+
+### 24.13 RESUME STATE — PixelOS 16.2 running, boot animation fixed (2026-12-30 ~13:30)
+
+- **Currently installed:** v95 4.19 kernel boot image + PixelOS 16.2 Android 16
+  GSI (SDK 36, `BP4A.251205.006`) on system 4,658,950,144 B + Magisk 31.1 +
+  all saved modules (`ke7_419_conn`, `ke7_419_fg`, `ke7_smooth_fix`,
+  `ke7_wifi_mac`, `ke7_bootanim`; `ke7_419_logd` disabled). Root works via
+  `/debug_ramdisk/su`. USB debugging enabled; ADB comes up after reboot.
+- **PixelOS 17.0:** flashed successfully via fastbootd on 2026-12-30, but boot
+  hangs before ADB (brief `0e8d:20ff` TrebleDroid gadget with invalid
+  wMaxPacketSize; watchdog resets every ~6–10 min). DA peek of log_buf
+  `0x41679aac` returned non-text; cause not proven. Fallback PixelOS 16.2 used.
+  Do not claim A17 verified; revisit later with log capture/debug boot.
+- **Fastbootd entry:** from booted Android `adb reboot fastboot` works directly
+  (`is-userspace: yes`). From hung boot, use DA `.state` + `mtk.py w misc` with
+  `/tmp/opencode/misc_fastboot.bin` (`boot-fastboot\0` at offset 0, 6152192 B)
+  + `tools/brom-reboot-normal.sh`; verified enters fastbootd in ~30 s.
+- **Magisk notes:** after data wipe, install `roms/Magisk-v31.1.apk`, launch
+  app, complete "Requires additional setup" (OK → reboot; populates
+  `/data/adb/magisk`), then grant Shell via Superuser tab → Grant Superuser →
+  Shell (otherwise `su` returns Permission denied). Restore modules from
+  `backup/v93-4.19-modules/adb-tree.tar` to `/data/adb` as root, remove
+  `ke7_wifi_mac/disable`, keep `ke7_419_logd/disable`, chown root, restorecon,
+  reboot.
+- **Verified:** display 720x1640 density 320; Wi-Fi scan works (`wlan0` MAC
+  02:4b:65:37:00:01) after module restore and APs listed; real battery % and
+  RT9471 fast-charge/Charging status; printk 1 4 1 7; pnpmgr stopped by
+  service.d; WDT hold log; fingerprint HAL running + `/dev/sunwave_fp` +
+  `/proc/rlkdevinfo`; GApps/Pixel packages present; speaker device present.
+  Open/unverified: internet connection (needs selecting Wi-Fi network; creds
+  wiped), BT stack on A16, SIM/cellular (no physical SIM), audio routes,
+  fingerprint enrollment/unlock UI test, camera (sensor drivers not built),
+  GPS/FM, charger-mode real % (v94) boot test, PixelOS 17 debugging.
+- **Boot animation fix:** GSI libbootanimation "Making animation smaller" only
+  handles full-canvas frames, misplacing PixelOS trimmed 1080x2424 frames on
+  720x1640. Fixed with module `ke7_bootanim` overlaying
+  `/system/product/media/bootanimation.zip` = desc `720 1616 60` + trim
+  coords/sizes ×2/3 (PNG payloads unchanged, zip stored). Generator:
+  `tools/ke7-bootanim-scale.py`; module source `tools/magisk/ke7_bootanim/`;
+  backup module copy `backup/v95-modules/ke7_bootanim/`. Verified logo centered
+  and confirmed by user. Note: `/tmp` helpers recreate as needed (misc_fastboot,
+  boot_v95_32m, zero_misc).

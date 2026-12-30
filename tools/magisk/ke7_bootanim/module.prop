@@ -1,0 +1,6 @@
+id=ke7_bootanim
+name=KE7 Boot Animation 720x1640
+version=1.0
+versionCode=1
+author=mk
+description=Overlays a 720x1640-scaled PixelOS bootanimation.zip so the GSI libbootanimation trimmed-frame scaling workaround places the animation correctly on KE7.

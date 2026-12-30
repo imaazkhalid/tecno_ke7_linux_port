@@ -43,7 +43,11 @@ for immediate flashing/offline rebuilds.
 - Release notes: disable Private Compute Services; if internet/Wi-Fi is broken
   disable Treble app → Misc → Universal legacy-kernel BPF fallback; APN IPv4-only
   for hotspot/DNS; may need removing unused VNDK APEXes on small partitions.
-- Status: **downloaded, verified, not yet flashed/tested.**
+- Status (2026-12-30): **downloaded, verified, flashed via fastbootd
+  (`system` recreated 4,658,950,144 B, `fastboot -w`), but first boot hangs
+  before ADB presents**; watchdog resets every ~6–10 min. Not usable yet;
+  PixelOS 16.2 fallback used instead. `misc` BCB `boot-fastboot` via DA +
+  WDT reset successfully re-enters fastbootd from the hung state.
 
 ### Fallback — PixelOS 16.2, Android 16 QPR2, arm64 A/B
 
@@ -53,8 +57,14 @@ for immediate flashing/offline rebuilds.
   - SHA-256: `d159c206695722765de147ec59de10c1c2d130e218aa034fb40f4f6fd3727752`
 - Decompressed: `PixelOS-16.2-GSI_treble_arm64-ab-20260628.img`
 - Contains Android 16 QPR2 SDK 36.1, VNDK 28–34, GMS/SetupWizard/Pixel apps.
-- Status: **downloaded, verified, not yet flashed/tested** (fallback if A17 QPR2
-  first build does not boot/stabilise on 4.19).
+- Status (2026-12-30): **flashed and booted to home screen** on v95 4.19
+  kernel; Android 16 / SDK 36 / `BP4A.251205.006`; display 720x1640 density 320.
+  Magisk 31.1 additional setup completed; root works; saved modules restored
+  from `backup/v93-4.19-modules/adb-tree.tar` (removed `ke7_wifi_mac/disable`),
+  all connectivity/fuel-gauge/perf modules active. Wi-Fi scan works (MAC
+  `02:4b:65:37:00:01`), real battery %/charging (`IC_STAT=fast-charge`), GApps
+  and Pixel launcher/setup wizard packages present. Boot animation centering
+  fixed by Magisk module `ke7_bootanim`.
 
 ### Old fallback still local
 
@@ -72,3 +82,10 @@ power-path fix (real charging, `IC_STAT=fast-charge`, ~0.45 A from a 500 mA
 laptop SDP port). `/data` is wiped by the GSI flash; the existing DerpFest
 checkpoint + `backup/v93-4.19-modules/` cover rollback and Magisk module
 restore.
+
+**Current installed configuration (2026-12-30):** v95 boot + PixelOS 16.2 GSI
++ `ke7_bootanim` module. From booted Android, `adb reboot fastboot` enters
+fastbootd directly (`is-userspace: yes`); from a hung boot, write
+`/tmp/opencode/misc_fastboot.bin` (6,152,192 zero bytes with `boot-fastboot\0`
+at offset 0) to `misc` via mtkclient DA and arm WDT reset with
+`tools/brom-reboot-normal.sh`.
