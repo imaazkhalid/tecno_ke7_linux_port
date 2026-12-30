@@ -1862,3 +1862,58 @@ Full details: `docs/ke7-4.19-bringup-journal.md` §3.12.
   percentage still needs a charger-mode boot test.
 - **Next:** flash PixelOS 17.0 GSI via fastbootd once battery charge is
   sufficient; `/data` wipe requires restoring Magisk APK + `v93-4.19-modules`.
+
+### 24.12 PAUSED STATE — PixelOS 17 flash attempt (2026-12-30 12:09)
+
+User paused work to turn off laptop and travel. Resume from this state.
+
+- **Phone now:** boot partition = v95 (`boot-4.19-clang-v95-chargefix.img`, verified
+  charging), `system` logical partition = PixelOS 17.0 GSI
+  (`roms/PixelOS-17.0-GSI_treble_arm64-ab-GAPPS-20261207.img`) recreated at
+  4,658,950,144 B; `product` deleted; `userdata`/`metadata` erased by
+  `fastboot -w` (note: fastbootd returned "File system type raw not supported",
+  no on-device format). v95 kernel #99 booted; charging fix already verified
+  before the wipe.
+- **What happened:** flashed PixelOS 17 via fastbootd (`adb reboot fastboot`
+  worked from v95 Android: `is-userspace: yes`; flash 310 s, OK). After
+  `fastboot reboot` at 11:55:01, phone showed preloader `0e8d:2000` briefly then
+  no USB/ADB. Kernel stayed alive but userspace never started adbd; watchdog
+  reset at 12:05:26 (600 s + WDT), then again booted PixelOS 17 and hung.
+- **Capture armed but killed for pause:** a background script
+  `/tmp/opencode/capture_pixelos17.sh` was waiting for the next preloader
+  (`0e8d:2000`, would be around 12:15:30) to run
+  `mtkclient/mtk.py da peek 0x41679aac 0x100000 --filename
+  /tmp/opencode/pixelos17_logbuf.bin` and read the failed boot's `__log_buf`
+  (v95 `_text=0xffffff8010080000`, `__log_buf=0xffffff8011679aac` → phys
+  `0x41679aac`, 1 MiB). Killed before capture; `/tmp/opencode` files may vanish
+  on laptop shutdown.
+- **Helper files (may need recreating in /tmp/opencode):**
+  - `/tmp/opencode/flash-gsi-fastbootd.sh <gsi.img>` (used fastbootd steps:
+    delete product/system, create system 4658950144, flash system, `-w`, reboot)
+  - `/tmp/opencode/misc_fastboot.bin` = 6,152,192 zero bytes with
+    `boot-fastboot\0` at offset 0 (for LK BCB to enter fastbootd if Android no
+    adb); `/tmp/opencode/misc_bootonce.bin` = same with
+    `bootonce-bootloader\0`.
+  - `/tmp/opencode/flash_v95_preloader.sh` (verified preloader/DA boot+misc
+    write path; flash took 6 s preloader wait, boot written 11 s, WDT reset, ADB
+    back ~2m20s). v95 boot: `flash_images/boot-4.19-clang-v95-chargefix.img`,
+    `/tmp/opencode/boot_v95_32m.img` (32 MiB padded), zero_misc.bin.
+  - `/tmp/opencode/pixelos17_capture_status.txt` / `pixelos17_capture.log` may
+    still exist.
+- **Flash/restore references:** `roms/PixelOS-16.2-GSI_treble_arm64-ab-20260628.img`
+  (uncompressed 3,577,262,080 B) is the fallback; `roms/DerpFest-...img.xz`
+  plus `backup/checkpoint-gsi-derpfest14-smooth-20261228/` is the known-good
+  rollback; `backup/v93-4.19-modules/adb-tree.tar` has Magisk modules +
+  service.d; `roms/Magisk-v31.1.apk`; stock `firmware/stock_retail/super.raw`,
+  `super_empty.img`, `lpmake`/`lpunpack` host tools available if DA super build
+  is needed.
+- **On resume:** reconnect phone USB; it is likely powered off/unplugged after
+  traveling. Options: (1) catch preloader `0e8d:2000` on a watchdog reset (every
+  ~10 min while hanging on battery) and peek `0x41679aac` 0x100000 to see why
+  PixelOS 17 userspace hung (mount/data/apex/init); (2) write misc BCB
+  `boot-fastboot` via DA + WDT reset to reach fastbootd without Android; (3)
+  flash PixelOS 16.2 fallback via fastbootd (`/tmp/opencode/flash-gsi-fastbootd.sh`)
+  or restore DerpFest checkpoint; (4) consider formatting `userdata` (fastbootd
+  only erased it) or the old ramdisk/Magisk vs Android 17 init compatibility.
+- **Laptop state:** capture process killed; no adb/fastboot/mtkclient running;
+  `.state` removed. Phone left charging/boot-looping until laptop shuts down.
