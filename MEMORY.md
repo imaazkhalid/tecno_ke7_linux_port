@@ -9,9 +9,9 @@ An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB I
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
 **Last updated:** 2026-12-30 — PixelOS 16.2 (Android 16, SDK 36) running on
-4.19.325 downstream kernel v112: CPU DVFS fixed, GED KPI enabled, touch GPU
+4.19.325 downstream kernel v113: CPU DVFS fixed, GED KPI enabled, touch GPU
 boost user-verified smooth, blur/backpressure off, cutout/SystemUI fixed at
-density 272, back/front cameras stream, rear AW36515 flashlight/torch fixed;
+density 272, back/front cameras stream, dual-channel OCP81375 front/rear flashlight + KE7 Torch app fixed;
 see §24.14–24.15 and `docs/ke7-4.19-bringup-journal.md`.
 (Earlier: workspace consolidation §22, §16-21 fixes/checkpoint.)
 
@@ -29,7 +29,7 @@ see §24.14–24.15 and `docs/ke7-4.19-bringup-journal.md`.
 ## 1. Current state
 
 > **2026-12-30:** phone runs **PixelOS 16.2** (Android 16, SDK 36) with
-> **4.19.325 v112** (`flash_images/boot-4.19-clang-v112-flashlight-clean.img`)
+> **4.19.325 v113** (`flash_images/boot-4.19-clang-v113-dualflash.img`)
 > and Magisk 31.1; stock fallback remains `flash_images/boot_magisk31.img`.
 > See §24.14–24.15. The table below is the 2026-10-31 retail/Linux-port snapshot.
 
@@ -2066,31 +2066,39 @@ User paused work to turn off laptop and travel. Resume from this state.
   firmware/workspace docs, commit downstream-src and repo. Do not change density
   272, animation scales, keep backups/checkpoints, and keep payload <10 MB.
 
-### 24.15 v111–v112: rear AW36515 flashlight / torch fixed (2026-12-30)
+### 24.15 v111–v113: dual-channel OCP81375 front/rear flashlight fixed (2026-12-30)
 
-- **Root cause:** 4.19 had only `CONFIG_MTK_FLASHLIGHT_LED191=y` backend, while
-  KE7 uses Awinic **AW36515** on **i2c6 addr 0x63** (`strobe_main@63` from
-  stock DTBO overlay) with **HWEN GPIO169** (pinmux 0xa900, pinctrl states
-  `aw36515default/hwen_high/hwen_low`). No backend registered, so
-  `/dev/flashlight` returned "Find no flashlight device".
-- **Fix:** added `drivers/misc/mediatek/flashlight/flashlights-aw36515.c`
-  (adapted from Awinic/Motorola driver for MTK 4.19 framework: pinctrl HWEN
-  handling, single channel 0, open/close reference counting, 26 duty levels,
-  pre-on/scenario ioctl no-ops). Enabled `CONFIG_MTK_FLASHLIGHT_AW36515=y`,
-  disabled LED191 in `.config` and `mt6768_defconfig`; mt6768 flashlight_id
-  table maps 0/0/0 → `flashlights-aw36515` channel 0; added DT names and
-  Kconfig/Makefile.
-- **Current image:** `flash_images/boot-4.19-clang-v112-flashlight-clean.img`
-  (boot 10,917,888 B; `Image.gz-dtb` payload **9,948,084 B** <10 MB; kernel
-  `#121` `4.19.325-cip136-st20-g1d779e07ff25-dirty`). `imgsensor.ko` rebuilt
-  for same release and reinstalled in `ke7_camera` module (`insmod rc=0`).
-- **Verified:** dmesg clean on boot (`flashlights-aw36515 0 0 0` registered,
-  capability `0 0 0 flashlights-aw36515 0 0 400 25 6`, 26 duty currents
-  27–1202 mA). Quick Settings tile drives CameraService torch on/off with
-  driver duty/on-off and clean HWEN low power-down, no I2C errors; user
-  physically confirmed LED turns on. v111 was first working build; v112 removed
-  probe-time I2C soft-reset errors and silenced pre-on ioctl warnings.
-- Earlier v110 state remains documented in §24.14; artifacts v110/v111/v112
-  kept in `flash_images/`. Note after committing downstream-src a future clean
-  rebuild changes the kernel release string, so rebuild/reinstall
-  `imgsensor.ko` together with any new boot image.
+- **Hardware:** KE7 has both rear (quad-LED) and front (dual-LED) flash arrays
+  driven by a single **OCP81375-compatible dual-channel** flash controller on
+  **i2c6 0x63** (`strobe_main@63` from stock dtbo), **DEVICE_ID 0x0C = 0x3a**,
+  HWEN **GPIO169** (pinmux 0xa900; live DT states `ocp81375hwen_high/low`).
+  Stock 4.14 only builds `flashlights-ocp81375.c`.
+- **Mapping:** channel 0 = **rear/LED2** (regs 0x04/0x06, enable 0x0A torch /
+  0x0E flash, 30 levels 32–1917 mA, max torch duty 8); channel 1 = **front/LED1**
+  (regs 0x03/0x05, enable 0x09 torch / 0x0D flash, 2 levels 200/550 mA, max
+  torch duty 1). Shared mode bits; enable/disable preserves the other LED bit.
+- **v111–v112 interim:** temporary single-channel AW36515 driver mapped
+  channel 0 via LED1, so Quick Settings (camera 0) lit the **front** flash.
+  **Superseded in v113.**
+- **v113 (current):** `flash_images/boot-4.19-clang-v113-dualflash.img`
+  (boot 10,917,888 B; `Image.gz-dtb` payload **9,947,693 B** <10 MB; kernel
+  `#122` `4.19.325-cip136-st20-g1d779e07ff25-dirty`). Replaced AW36515 driver
+  with Transsion dual-channel `flashlights-ocp81375.c` (ID check 0x3a, GPIO169
+  pinctrl, workers/timers, two current tables, sysfs
+  `/sys/class/torch/torch/torch_level` and
+  `/sys/class/sub_torch/sub_torch/sub_torch_level`). `flashlight-device.c`
+  mt6768 table: type 0 → channel 0 rear, type 1 → channel 1 front;
+  `.config`/`mt6768_defconfig`: OCP81375=y, LED191/AW36515 off. `imgsensor.ko`
+  rebuilt/reinstalled for same release.
+- **Verified v113:** clean dmesg (`ocp81375 DEVICE_ID=0x3a`, registered
+  `flashlights-ocp81375 0 0 0` and `1 0 0`, capability two rows). User
+  physically confirmed: sysfs both on = both LEDs on; CameraManager camera 0 =
+  rear only; camera 1 = front only; both cameras on together = both lit;
+  built-in Quick Settings tile = rear only.
+- **User app:** installed `org.ke7.torch` ("KE7 Torch"), CAMERA granted, buttons
+  Rear flash / Front flash / Turn BOTH ON / Turn ALL OFF using
+  `CameraManager.setTorchMode` (no root); callback syncs with QS tile. Source
+  `tools/ke7_torch/`, prebuilt `backup/ke7-torch/Ke7Torch.apk`.
+- Note: future clean kernel build changes release string; rebuild/reinstall
+  `imgsensor.ko` with boot image. Earlier v110 smoothness/cutout/LK state
+  remains as in §24.14.

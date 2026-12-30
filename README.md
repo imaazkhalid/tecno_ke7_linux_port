@@ -71,7 +71,8 @@ hardware bring-up in progress. Highlights:
 - **Hardware brought up:** Novatek touch, display/backlight, real fuel gauge and
   charging, Wi-Fi/BT/GPS/FM kernel side, Sunwave fingerprint, camera sensors
   (module `imgsensor.ko`; back preview/capture, front stream/capture tested),
-  audio amp, rear AW36515 flashlight/torch, top-left cutout/SystemUI at
+  audio amp, dual-channel OCP81375 front/rear flashlight/torch (+ KE7 Torch
+  app), top-left cutout/SystemUI at
   density 272, LK orange-warning patch.
 - **Known open items:** physical SIM/cellular, front camera lit-scene quality/
   orientation and extra sub-sensors, GCam, Bluetooth stack `0xc5a`, optional
