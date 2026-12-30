@@ -25,7 +25,7 @@ map of everything else.
 | 12 | [roadmap.md](roadmap.md) | every remaining gap, with the exact method to close it |
 | 13 | [upstream-strategy.md](upstream-strategy.md) | how the port survives future kernels (6.19, 7.x, LTS) |
 | 14 | [legal.md](legal.md) | Ownership, IMEI law, firmware copyright — read before flashing |
-| 15 | [ke7-smoothness-fix.md](ke7-smoothness-fix.md) | **Stock-kernel UI smoothness fix** (serial-console printk flood) + Magisk module |
+| 15 | [ke7-smoothness-fix.md](ke7-smoothness-fix.md) | **UI smoothness fixes**: printk flood, SF backpressure/blur, GED KPI, CPU DVFS and touch GPU boost (4.14 + 4.19) + Magisk module |
 | 16 | [ke7-vsim.md](ke7-vsim.md) | The "China Unicom with no SIM" virtual SIM; disable attempt/crash notes |
 | 17 | [ke7-dt2w.md](ke7-dt2w.md) | PHH Transsion DT2W toggle: what it does (touch gesture only) |
 | 18 | [android-rendering-bottleneck.md](android-rendering-bottleneck.md) | Full HWC/composer measurement notebook and root cause |
@@ -35,7 +35,7 @@ map of everything else.
 | 22 | [ke7-qs-transparency.md](ke7-qs-transparency.md) | Opaque notification / Quick Settings shade (`qs_transparency=100`) |
 | 23 | [options-newer-android.md](options-newer-android.md) | Next options: newer Android GSI on 4.14, 4.19 port, mainline Linux/Android feasibility |
 | 24 | [workspace.md](workspace.md) | Single-location workspace map: dirs, backups, subrepos, local-only files, cleanup log |
-| 25 | [ke7-4.19-bringup-journal.md](ke7-4.19-bringup-journal.md) | **4.19 bring-up journal (v78–v93):** LK 10 MiB limit, connectivity/WMT fix, battery/audio, Sunwave fingerprint, camera pin map, flashing/debug notes |
+| 25 | [ke7-4.19-bringup-journal.md](ke7-4.19-bringup-journal.md) | **4.19 bring-up journal (v78–v110):** LK 10 MiB limit, connectivity/WMT, battery/audio, fingerprint, camera, CPU/GPU DVFS, touch boost, cutout, HWC notes |
 
 ## Deep reference (raw research)
 

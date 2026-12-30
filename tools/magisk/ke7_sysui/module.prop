@@ -1,0 +1,6 @@
+id=ke7_sysui
+name=KE7 SystemUI Cutout Clearance
+version=1.0
+versionCode=1
+author=mk
+description=Moves expanded Quick Settings and lock-screen clock clear of the top-left KE7 punch-hole by overriding SystemUI qs_panel_padding and clock_padding_start to 48dp via a static vendor RRO.

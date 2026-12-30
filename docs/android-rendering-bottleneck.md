@@ -265,3 +265,45 @@ output is suppressed. Verify: `cat /proc/sys/kernel/printk` → `1 4 1 7`;
   dequeueBuffer waits ~22 ms for HWC release + Drawing 16 ms, SF present ~13 ms).
   dmesg still formats ~270 sched-rt lines/s into the ring buffer. Normal app
   scrolling is now 60 fps with 0 missed vsync.
+
+---
+
+# 2026-12-30 — PixelOS 16.2 / 4.19.325 v110 measurements
+
+The 4.14 DerpFest findings above still explain the printk/UART floor. On the
+4.19 PixelOS 16.2 setup the remaining costs were measured separately:
+
+- **CPU DVFS:** v107 fixed PLL hopping/voltage tracking and made schedutil use
+  the normal cpufreq target path. CPU now scales 500/850 MHz idle →
+  1.7/2.0 GHz in UI.
+- **GED KPI:** `persist.sys.phh.mtk_ged_kpi=1` makes libgui feed frame/fence
+  timing to GED (`/sys/kernel/ged/hal/ged_kpi` non-zero). GED FB DVFS still
+  picks 299 MHz for Settings/launcher frames (`gpu_time` ~1.4–3.9 ms);
+  `dvfs_margin_value` 10/50/70/80/90/99 did not raise OPP on a clean drawer
+  swipe. Pinning GPU to 823 MHz improved Settings p50 20.6→14.8 ms
+  (`GpuCompleted-Swap` 9.9→4.5 ms) but did not remove launcher jank.
+  A v109 diagnostic forcing GED's main-renderer fallback + margin 90 worsened
+  results and was reverted in v110.
+- **Touch GPU boost (v108/v110):** `nt36xxx.c` boosts GPU to the highest OPP
+  (`mtk_custom_boost_gpu_freq(0)`) on touch and releases after 800 ms
+  (`boost_gpu_enable=1` in GED). Real physical swipes accumulated ~3.1 s at
+  823 MHz in `opp_logs` and the user confirmed v110 app-drawer swipes feel
+  smooth. Synthetic `input swipe` bypasses the kernel touch driver and does not
+  boost, which explains why headless gfxinfo can still show 25% drawer jank
+  while real touch use feels smooth.
+- **SurfaceFlinger props:** GL/HWC backpressure disabled
+  (`debug.sf.*` + `persist.sys.phh.*`), `persist.sysui.disableBlur=1`.
+- **HWC wallpaper CLIENT composition remains:** every HWC validation dump logs
+  wallpaper as `CLI(INV,CLI0,DEV,572)` while launcher/taskbar/statusbar are
+  `DEV(UI,DEV1,DEV,236)`. Wallpaper buffer is 1632x2244 RGBX with crop
+  895x2040 -> display 720x1640; SF RenderEngine redraws `Wallpaper BBQ wrapper`
+  each frame (draw ~3–4 ms + flushGL ~1.9 ms, SF composite ~10 ms/frame).
+  HWC prop sweeps did not change it; `is_skip_validate=1` and a test
+  `isUILayerValid` return-true patch both crashed HWC and were fully reverted.
+  Exact validation condition (`PlatformCommon::isUILayerValid` / vendor binary
+  offset 0x749f8) is still open; possible fix paths are a display-native
+  unscaled wallpaper surface or isolating the specific HWC rejection branch.
+- **v110 headless sample** (synthetic, no touch boost, load avg ~10):
+  home 2.99% janky p50 28 ms; drawer 25.81% janky p50 26 ms/p90 46 ms; shade
+  10.20% p50 32 ms; Settings 5.19% janky p50 28 ms/p90 30 ms, 0 missed vsync.
+  Detailed journal: `docs/ke7-4.19-bringup-journal.md` §3.15–3.18.

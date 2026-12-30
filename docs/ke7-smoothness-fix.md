@@ -143,3 +143,47 @@ shade animation still measures ~30 fps / ~80% janky on this old SoC + Android 14
 GSI (trace: RenderThread waits ~22 ms in `dequeueBuffer` for HWC release + ~16 ms
 drawing; SF present ~13 ms). That is a different, smaller cost than the printk
 stall; see `docs/android-rendering-bottleneck.md` for the full lab notebook.
+
+---
+
+## 2026-12-30 update — PixelOS 16.2 (Android 16) on 4.19.325 v110
+
+The printk fix remains required on the 4.19 downstream kernel too, but the
+remaining lag was a combination of SurfaceFlinger configuration, disabled GED
+frame reporting, and unboosted GPU DVFS during touch:
+
+- **`ke7_smooth_fix` module now sets:**
+  - `echo 1 4 1 7 > /proc/sys/kernel/printk`
+  - `debug.sf.enable_gl_backpressure=0`, `debug.sf.enable_hwc_backpressure=0`
+    and persisted `persist.sys.phh.enable_sf_gl_backpressure=0` /
+    `persist.sys.phh.enable_sf_hwc_backpressure=0`
+  - `persist.sys.phh.mtk_ged_kpi=1` — PHH's libgui gate for MediaTek GED KPI
+    frame reporting; without it `libgui` never feeds frame/fence timing to GED.
+  - `persist.sysui.disableBlur=1`
+- **CPU DVFS fixed in kernel v107:** swapped PLL hopping IDs, uninitialized
+  `freqs.policy->cpu` dereference, software VSRAM/VPROC tracking, and
+  `#undef CONFIG_MTK_TINYSYS_SSPM_SUPPORT` in `cpufreq_schedutil.c`. CPU now
+  scales from idle 500/850 MHz to 1.7/2.0 GHz under UI; no governors pinned.
+- **Touch GPU boost in kernel v108/v110:** the Novatek touch IRQ calls
+  `mtk_custom_boost_gpu_freq(0)` (823 MHz) on each touch with `finger_cnt > 0`;
+  a delayed work releases to the lowest level after 800 ms. `ged_dvfs.c`
+  defaults `boost_gpu_enable=1`. Real physical swipes raised the GPU and
+  accumulated ~3.1 s in the 823 MHz OPP; idle returns to 299 MHz. Synthetic
+  `input swipe` bypasses the kernel touch driver and does **not** trigger it.
+- **GED FB DVFS caveat:** GED still keeps the GPU at 299 MHz by its own
+  frame-based policy during UI; `dvfs_margin_value` sweeps and a forced
+  main-renderer fallback experiment (v109) did not fix it and v109 was
+  reverted. Touch boost is what covers physical interaction latency.
+- **Verified on v110:** user confirmed three physical app-drawer swipes feel
+  **"Smooth now"** (no noticeable finger lag). Headless gfxinfo synthetics
+  without touch boost (load avg ~10): Settings scroll 5.2% janky p50 28 ms /
+  p90 30 ms, home swipe 3.0% janky, shade 10.2% janky, app drawer 25.8% janky
+  p50 26 ms. The residual drawer cost is HWC rejecting the scaled wallpaper
+  layer as CLIENT (`CLI(INV,CLI0,DEV,572)`), forcing SF RenderEngine to redraw
+  the wallpaper each frame — see `docs/ke7-4.19-bringup-journal.md` §3.17 for
+  the full diagnostics and reverted unsafe HWC experiments. Do **not** set
+  `vendor.debug.hwc.is_skip_validate=1` or blanket-force `isUILayerValid`; both
+  crashed HWC.
+- **Keep in mind:** density stays 272, animation scales stay 1.0/1.0/1.0, and
+  the LK boot payload (`Image.gz-dtb`) must remain under 10,000,000 B (v110
+  payload is 9,947,451 B).

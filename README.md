@@ -57,6 +57,29 @@ Legend: ✅ works · 🚧 actively worked on · ⬜ not started
 
 ---
 
+## Android 16 on downstream 4.19 (current, 2026-12-30)
+
+The phone currently runs **PixelOS 16.2 (Android 16, SDK 36)** on a ported
+**4.19.325 downstream kernel** (`v110`) with Magisk 31.1, Google apps and
+hardware bring-up in progress. Highlights:
+
+- **Smoothness:** printk/UART flood fix, PHH SF backpressure off, blur off,
+  `persist.sys.phh.mtk_ged_kpi=1`, fixed CPU DVFS/`schedutil`, and kernel touch
+  GPU boost (823 MHz, 800 ms hold). Real physical app-drawer swipes are
+  user-verified smooth; HWC still client-composes the scaled wallpaper
+  (`CLI(INV,CLI0,DEV,572)`), the main remaining rendering cost.
+- **Hardware brought up:** Novatek touch, display/backlight, real fuel gauge and
+  charging, Wi-Fi/BT/GPS/FM kernel side, Sunwave fingerprint, camera sensors
+  (module `imgsensor.ko`; back preview/capture, front stream/capture tested),
+  audio amp, top-left cutout/SystemUI at density 272, LK orange-warning patch.
+- **Known open items:** physical SIM/cellular, front camera lit-scene quality/
+  orientation and extra sub-sensors, GCam, Bluetooth stack `0xc5a`, optional
+  HWC wallpaper CLIENT fix, LIGHT sensor, GPS/FM field tests.
+
+Full timeline, register facts and dead ends:
+**[`docs/ke7-4.19-bringup-journal.md`](docs/ke7-4.19-bringup-journal.md)**
+(§3.10–3.18) and **[`MEMORY.md`](MEMORY.md)** §24.
+
 ## Android / GSI fixes (2026-12-28)
 
 The Android side got a major smoothness fix and some hardware-behavior notes:

@@ -8,9 +8,11 @@ One-page operational memory. Detailed narrative lives in `docs/`; this file is t
 An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB IDs,
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
-**Last updated:** 2026-12-29 — 4.19.325 v77 boots Android 14 UI with
-SurfaceFlinger/USB/ADB, working Novatek touch, fixed backlight scaling,
-battery fallback and watchdog keepalive; see §24.8-24.9.
+**Last updated:** 2026-12-30 — PixelOS 16.2 (Android 16, SDK 36) running on
+4.19.325 downstream kernel v110: CPU DVFS fixed, GED KPI enabled, touch GPU
+boost user-verified smooth, blur/backpressure off, cutout/SystemUI fixed at
+density 272, back/front cameras stream; see §24.14 and
+`docs/ke7-4.19-bringup-journal.md`.
 (Earlier: workspace consolidation §22, §16-21 fixes/checkpoint.)
 
 
@@ -26,11 +28,10 @@ battery fallback and watchdog keepalive; see §24.8-24.9.
 
 ## 1. Current state
 
-> **2026-12-29:** phone currently runs 4.19.325 v75
-> (`flash_images/boot-4.19-clang-v75-wdtkeep.img`) with the restored
-> DerpFest Android 14 GSI `/data`; stock fallback is
-> `flash_images/boot_magisk31.img`. See §24.8. The table below is the
-> 2026-10-31 retail/Linux-port snapshot.
+> **2026-12-30:** phone runs **PixelOS 16.2** (Android 16, SDK 36) with
+> **4.19.325 v110** (`flash_images/boot-4.19-clang-v110-touchboost-hold800.img`)
+> and Magisk 31.1; stock fallback remains `flash_images/boot_magisk31.img`.
+> See §24.14. The table below is the 2026-10-31 retail/Linux-port snapshot.
 
 | Item | Value |
 |---|---|
@@ -1989,3 +1990,78 @@ User paused work to turn off laptop and travel. Resume from this state.
   backup module copy `backup/v95-modules/ke7_bootanim/`. Verified logo centered
   and confirmed by user. Note: `/tmp` helpers recreate as needed (misc_fastboot,
   boot_v95_32m, zero_misc).
+
+### 24.14 v96–v110: camera, CPU/GPU DVFS, touch boost, density-272 cutout (2026-12-30)
+
+- **Currently flashed:** `flash_images/boot-4.19-clang-v110-touchboost-hold800.img`
+  (boot image 10,917,888 B; `Image.gz-dtb` payload **9,947,451 B** < 10 MB,
+  kernel `#119` `4.19.325-cip136-st20-g3a9c9f8b9274-dirty`, build
+  `Wed Dec 30 20:04:55 PKT 2026`). PixelOS 16.2 Android 16 QSSI, density **272**
+  (do not change), animations 1.0/1.0/1.0, GPU auto, CPU schedutil.
+- **Persistent props / modules:** `ke7_smooth_fix` now sets printk 1 4 1 7,
+  SF GL/HWC backpressure 0 (both `debug.sf.*` and `persist.sys.phh.*`),
+  `persist.sys.phh.mtk_ged_kpi=1`, `persist.sysui.disableBlur=1`; zip rebuilt.
+  Also active: `ke7_419_conn`, `ke7_419_fg`, `ke7_camera`, `ke7_cutout`,
+  `ke7_sysui`, `ke7_bootanim`, `ke7_novsim`, `ke7_wifi_mac`; `ke7_419_logd`
+  disabled. `persist.vendor.debug.hwc.log=I`, all `vendor.debug.hwc.*=-1`.
+  Camera debug prop deleted. Temporary HWC test module removed.
+- **Camera (v96–v103):** `imgsensor.ko` (module, loaded by `ke7_camera` from
+  `/vendor/lib/modules/imgsensor.ko`) with sensors s5k3p9sx, gc8034, gc02m1b,
+  ov02b1b, gc02m1, gc6153; DTS supplies/52 pinctrl states/I2C sensor nodes;
+  CMDQ/MDP/JPEG legacy ioctl ABI + CCU exports; cam_cal entries/EEPROM bus fix.
+  Verified v110: `dumpsys media.camera` 2 devices (Back/Front); Aperture live
+  back preview; front opens/streams/saves 2448x3264 JPEG, but test frame was
+  dark (unlit ceiling) so lit-scene quality/orientation still needs checking;
+  no camera HAL crash. `imgsensor.ko` is gitignored (`*.ko`); module source/
+  scripts are tracked, rebuild from `out-4.19-clang/.../imgsensor.ko`.
+  `gc8034ext2`/`ov02b10` drivers still pending. Forced `wm user-rotation lock 1`
+  did not rotate (display stayed 720x1640, no crash); physical auto-rotate test
+  still open (auto-rotate is off, user_rotation 0).
+- **CPU DVFS fixed (v104–v107):** corrected swapped PLL hopping IDs in
+  cpufreq platform tables, removed uninitialized `freqs.policy->cpu` deref,
+  enabled software VSRAM/VPROC tracking + AP-side freq hopping, and
+  `#undef CONFIG_MTK_TINYSYS_SSPM_SUPPORT` in
+  `kernel/sched/cpufreq_schedutil.c` so schedutil uses normal target path.
+  Verified CPU scales idle 500/850 MHz -> 1.7/2.0 GHz under UI.
+- **GED / GPU DVFS:** `persist.sys.phh.mtk_ged_kpi=1` enables libgui GED KPI
+  reporting (`/sys/kernel/ged/hal/ged_kpi` active).
+  GED FB DVFS still under-clocks (299 MHz in UI); margin 10/50/70/80/90/99 did
+  not change OPP; v109 diagnostic (`ged_kpi.c` forced main renderer + margin 90)
+  was worse (Settings p50 21 ms/16.2% jank, drawer 23.6% jank) and was reverted
+  in v110. Do not retry without a new GED policy hypothesis.
+- **Touch GPU boost (v108 -> v110):** `nt36xxx.c` calls
+  `mtk_custom_boost_gpu_freq(0)` on touch (`finger_cnt > 0`) and releases to
+  `level_count-1` after `KE7_TOUCH_GPU_BOOST_HOLD_MS` (800 ms since v110;
+  v108 was 250 ms); `ged_dvfs.c` `boost_gpu_enable=1`. Verified with real
+  physical swipes: `opp_logs` accumulated ~3.12 s at 823 MHz, idle returns to
+  299 MHz (`current_freqency` = `24 299000`, `custom_boost_gpu_freq` = 24).
+  Synthetic `input swipe` does **not** trigger the kernel touch driver.
+  **User confirmed v110 physical app-drawer swipes feel "Smooth now".**
+- **Headless v110 stats (synthetic, no touch boost, load avg ~10):** home
+  2.99% janky p50 28 ms; drawer 25.81% janky p50 26 ms/p90 46 ms; shade 10.20%
+  p50 32 ms; Settings 5.19% janky p50 28 ms/p90 30 ms. Earlier Settings GPU
+  pin 823 vs auto: p50 14 vs 20 ms (GPU auto still 299 MHz).
+- **Open HWC wallpaper issue:** wallpaper stays CLIENT
+  (`CLI(INV,CLI0,DEV,572)`; buffer 1632x2244 RGBX, crop 895x2040 -> 720x1640;
+  wallpaper surface 1190x1640; measurement zoom 0/0.33). SF redraws
+  `Wallpaper BBQ wrapper` every frame; launcher frame stats remain bimodal.
+  HWC prop experiments failed; `is_skip_validate=1` and a temporary
+  `isUILayerValid` return-true overlay both crashed HWC and were fully reverted
+  (HWC md5 restored `7412f847c220f6129fc54fa0b62f91fa`). Remaining root-cause
+  work is isolating the HWC validation condition or feeding a display-native
+  wallpaper buffer. Details in journal §3.17; do not reintroduce debug props.
+- **Cutout at density 272:** `ke7_cutout` updated to fixed pixel path
+  `M 0,0 L 0,80 L 96,80 L 96,0 Z @left` (96x80 px) + `config_fill...=false`;
+  new `ke7_sysui` RRO sets SystemUI `large_screen_shade_header_left_padding`
+  and `clock_padding_start` to 104px for left-only clearance. User confirmed
+  cutout OK at density 272. Source tracked in `tools/magisk/ke7_cutout/` and
+  `tools/magisk/ke7_sysui/`.
+- **LK warning:** `tools/patch-lk-orange.py` blanks the 3 orange-state warning
+  strings; patched LK flashed to both `lk` and `lk2`, normal boot verified,
+  warning gone.
+- **Still open:** lit-scene front camera quality/orientation, extra camera
+  sensors, rotation physical test, optional HWC wallpaper CLIENT fix / residual
+  synthetic launcher jank, GCam port, sync camera options into
+  `arch/arm64/configs/vendor/mt6768_defconfig`, update hardware-matrix/
+  firmware/workspace docs, commit downstream-src and repo. Do not change density
+  272, animation scales, keep backups/checkpoints, and keep payload <10 MB.

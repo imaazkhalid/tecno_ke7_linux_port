@@ -1,0 +1,6 @@
+id=ke7_camera
+name=KE7 Camera imgsensor Module
+version=1.0
+versionCode=1
+author=mk
+description=Loads the source-built imgsensor.ko (MT6768 v1 camera sensor framework + KE7 sensor drivers) at post-fs-data so camera HAL can detect sensors without growing the boot image above the LK payload limit.

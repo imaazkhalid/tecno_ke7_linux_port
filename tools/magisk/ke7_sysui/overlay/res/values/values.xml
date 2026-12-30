@@ -1,0 +1,11 @@
+<resources>
+    <!-- Lock-screen clock start margin: fixed 104px, just right of the 96px
+         fixed-pixel cutout box (stock 28dp shrinks at lower densities). -->
+    <dimen name="clock_padding_start">104px</dimen>
+    <!-- ShadeHeaderController.onConfigChanged() resets ONLY the header's left
+         padding to this dimen (stock = qs_horizontal_margin 16dp). Setting it
+         to 104px moves the expanded QS clock/date clear of the hole while the
+         right padding stays at stock qs_panel_padding (16dp) so the right side
+         is not double-inset. -->
+    <dimen name="large_screen_shade_header_left_padding">104px</dimen>
+</resources>

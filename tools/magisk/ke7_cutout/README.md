@@ -1,19 +1,12 @@
-# ke7_cutout — top-left display cutout RRO
+# ke7_cutout — top-left display cutout RRO (density-independent)
 
 The Tecno Spark 6 (KE7) has a top-left punch-hole camera. Stock 4.14
-framework-res overlays define it via the stock framework RRO:
-
-- `string/config_mainBuiltInDisplayCutout` =
-  `M -180,0 L -180,40 L -140,40 L -140,0 Z @dp`
-  (path coordinates are relative to top-center on the 360dp-wide display, so
-  this is a 40dp x 40dp rectangle at screen x=0..40dp, y=0..40dp)
-- `bool/config_fillMainBuiltInDisplayCutout` = `false`
-
-PixelOS GSI ships an empty cutout config, so the status bar clock / Quick
-Settings header runs under the physical black hole. This Magisk module installs
-a tiny static RRO APK at `/vendor/overlay/Ke7CutoutOverlay.apk` (vendor overlays
-may target `android` without the platform key) carrying the identical stock
-values. No framework/system modification is needed.
+framework-res RRO used a 40dp top-left cutout, but dp values shrink in pixels
+when the user sets a smaller display density (e.g. 272 dpi), so the cutout box
+no longer clears the physical hole. This module uses a fixed **pixel** cutout
+(`M 0,0 L 0,80 L 96,80 L 96,0 Z @left`, 96x80px at the top-left) via a static
+RRO `org.ke7.cutout` at `/vendor/overlay/Ke7CutoutOverlay.apk`, with
+`config_fillMainBuiltInDisplayCutout=false`.
 
 Verify:
 
