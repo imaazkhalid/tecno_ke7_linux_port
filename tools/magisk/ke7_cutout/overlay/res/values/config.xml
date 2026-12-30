@@ -1,0 +1,6 @@
+<resources>
+    <!-- Stock KE7 framework-res RRO values: 40dp x 40dp cutout at top-left
+         (path coordinates are relative to top-center: -180..-140 of a 360dp display). -->
+    <string name="config_mainBuiltInDisplayCutout" translatable="false">M -180,0 L -180,40 L -140,40 L -140,0 Z @dp</string>
+    <bool name="config_fillMainBuiltInDisplayCutout">false</bool>
+</resources>

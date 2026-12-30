@@ -1,0 +1,6 @@
+id=ke7_cutout
+name=KE7 Top-Left Display Cutout
+version=1.0
+versionCode=1
+author=mk
+description=Adds the stock KE7 framework display-cutout config (top-left 40dp punch-hole) so GSI status bar, Quick Settings and apps avoid the physical camera hole.

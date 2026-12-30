@@ -1951,6 +1951,27 @@ User paused work to turn off laptop and travel. Resume from this state.
   wiped), BT stack on A16, SIM/cellular (no physical SIM), audio routes,
   fingerprint enrollment/unlock UI test, camera (sensor drivers not built),
   GPS/FM, charger-mode real % (v94) boot test, PixelOS 17 debugging.
+- **Display cutout fixed (2026-12-30):** PixelOS GSI had empty cutout config,
+  so status bar/QS clock sat under the top-left punch-hole. Stock product RRO
+  values: `config_mainBuiltInDisplayCutout = "M -180,0 L -180,40 L -140,40
+  L -140,0 Z @dp"`, `config_fillMainBuiltInDisplayCutout = false` (coordinates
+  relative to top-center; 40dp x 40dp = 80x80px top-left at density 2.0).
+  Fix = static RRO `org.ke7.cutout` (`Ke7CutoutOverlay.apk`) via module
+  `ke7_cutout` at `/vendor/overlay/Ke7CutoutOverlay.apk` (source
+  `tools/magisk/ke7_cutout/`, backup `backup/v95-modules/ke7_cutout/`, key
+  `ke7-overlay.jks`, build-tools r34 in `/tmp/opencode/bt34/android-14`).
+  Verified overlay enabled, `mDisplayCutout` top inset 80 px/bounds
+  `Rect(0,0-80,80)`, screenshots show clock starts ~80 px from left, QS date
+  "2:02 Wed, Dec 30" clear of hole.
+- **Bluetooth combo chip id fixed (runtime verified 2026-12-30, reboot test
+  pending):** `persist.vendor.connsys.chipid` was `0x0000` after /data wipe
+  (vendor build.prop placeholder `-1`; boot wmt_loader raced ahead of consys
+  hardware chip-id detection and logged `wmt_detect_unlocked_ioctl chipid(0)`
+  at 14:02:11.042 while kernel got chip_id=6768 at 14:02:11.378). `setprop
+  persist.vendor.connsys.chipid 0x6768` then `cmd bluetooth_manager enable`
+  -> Bluetooth state ON, com.android.bluetooth running, HAL pid unchanged,
+  0 crashes, LE scanner registered. Need verify property persists across
+  reboot and make it robust (Magisk resetprop/service if wmt_loader overwrites).
 - **vSIM removed (2026-12-30):** module `ke7_novsim` disables MTK external/vSIM
   support at post-fs-data (`ro.vendor.mtk_external_sim_support=0`,
   `ro.vendor.mtk_external_sim_only_slots=0`,

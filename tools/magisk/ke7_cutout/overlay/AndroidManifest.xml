@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.ke7.cutout"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <overlay
+        android:targetPackage="android"
+        android:priority="100"
+        android:isStatic="true" />
+    <application android:hasCode="false" />
+</manifest>
