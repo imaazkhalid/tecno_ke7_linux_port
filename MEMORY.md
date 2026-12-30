@@ -9,10 +9,10 @@ An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB I
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
 **Last updated:** 2026-12-30 — PixelOS 16.2 (Android 16, SDK 36) running on
-4.19.325 downstream kernel v110: CPU DVFS fixed, GED KPI enabled, touch GPU
+4.19.325 downstream kernel v112: CPU DVFS fixed, GED KPI enabled, touch GPU
 boost user-verified smooth, blur/backpressure off, cutout/SystemUI fixed at
-density 272, back/front cameras stream; see §24.14 and
-`docs/ke7-4.19-bringup-journal.md`.
+density 272, back/front cameras stream, rear AW36515 flashlight/torch fixed;
+see §24.14–24.15 and `docs/ke7-4.19-bringup-journal.md`.
 (Earlier: workspace consolidation §22, §16-21 fixes/checkpoint.)
 
 
@@ -29,9 +29,9 @@ density 272, back/front cameras stream; see §24.14 and
 ## 1. Current state
 
 > **2026-12-30:** phone runs **PixelOS 16.2** (Android 16, SDK 36) with
-> **4.19.325 v110** (`flash_images/boot-4.19-clang-v110-touchboost-hold800.img`)
+> **4.19.325 v112** (`flash_images/boot-4.19-clang-v112-flashlight-clean.img`)
 > and Magisk 31.1; stock fallback remains `flash_images/boot_magisk31.img`.
-> See §24.14. The table below is the 2026-10-31 retail/Linux-port snapshot.
+> See §24.14–24.15. The table below is the 2026-10-31 retail/Linux-port snapshot.
 
 | Item | Value |
 |---|---|
@@ -2065,3 +2065,32 @@ User paused work to turn off laptop and travel. Resume from this state.
   `arch/arm64/configs/vendor/mt6768_defconfig`, update hardware-matrix/
   firmware/workspace docs, commit downstream-src and repo. Do not change density
   272, animation scales, keep backups/checkpoints, and keep payload <10 MB.
+
+### 24.15 v111–v112: rear AW36515 flashlight / torch fixed (2026-12-30)
+
+- **Root cause:** 4.19 had only `CONFIG_MTK_FLASHLIGHT_LED191=y` backend, while
+  KE7 uses Awinic **AW36515** on **i2c6 addr 0x63** (`strobe_main@63` from
+  stock DTBO overlay) with **HWEN GPIO169** (pinmux 0xa900, pinctrl states
+  `aw36515default/hwen_high/hwen_low`). No backend registered, so
+  `/dev/flashlight` returned "Find no flashlight device".
+- **Fix:** added `drivers/misc/mediatek/flashlight/flashlights-aw36515.c`
+  (adapted from Awinic/Motorola driver for MTK 4.19 framework: pinctrl HWEN
+  handling, single channel 0, open/close reference counting, 26 duty levels,
+  pre-on/scenario ioctl no-ops). Enabled `CONFIG_MTK_FLASHLIGHT_AW36515=y`,
+  disabled LED191 in `.config` and `mt6768_defconfig`; mt6768 flashlight_id
+  table maps 0/0/0 → `flashlights-aw36515` channel 0; added DT names and
+  Kconfig/Makefile.
+- **Current image:** `flash_images/boot-4.19-clang-v112-flashlight-clean.img`
+  (boot 10,917,888 B; `Image.gz-dtb` payload **9,948,084 B** <10 MB; kernel
+  `#121` `4.19.325-cip136-st20-g1d779e07ff25-dirty`). `imgsensor.ko` rebuilt
+  for same release and reinstalled in `ke7_camera` module (`insmod rc=0`).
+- **Verified:** dmesg clean on boot (`flashlights-aw36515 0 0 0` registered,
+  capability `0 0 0 flashlights-aw36515 0 0 400 25 6`, 26 duty currents
+  27–1202 mA). Quick Settings tile drives CameraService torch on/off with
+  driver duty/on-off and clean HWEN low power-down, no I2C errors; user
+  physically confirmed LED turns on. v111 was first working build; v112 removed
+  probe-time I2C soft-reset errors and silenced pre-on ioctl warnings.
+- Earlier v110 state remains documented in §24.14; artifacts v110/v111/v112
+  kept in `flash_images/`. Note after committing downstream-src a future clean
+  rebuild changes the kernel release string, so rebuild/reinstall
+  `imgsensor.ko` together with any new boot image.
