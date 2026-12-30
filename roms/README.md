@@ -24,3 +24,48 @@ is never filled.
     packages disabled + AppOps restricted; animation scales 0.5×. Open: NVRAM Wi-Fi
     warning, vsync prop, SIM/VoLTE, Bluetooth scan, audio/fingerprint/GPS physical
     tests. Details in `../MEMORY.md` §14.
+
+## Stage 2 — PixelOS GSI candidates (downloaded + verified 2026-12-30)
+
+Both downloaded from the Doze-off `PixelOS_GSI_treble` GitHub releases on the
+external drive; `.xz` SHA-256 verified and decompressed `.img` present locally
+for immediate flashing/offline rebuilds.
+
+### Primary — PixelOS 17.0, Android 17 QPR2, arm64 A/B + GApps
+
+- Release: `Doze-off/PixelOS_GSI_treble` tag **`2026-12-07`**
+- File: `PixelOS-17.0-GSI_treble_arm64-ab-GAPPS-20261207.img.xz`
+  - 1,609,315,520 bytes compressed; **4,022,288,384 bytes uncompressed** (ext4)
+  - SHA-256: `0cc780160506b009350428ea2d252e7e0001c282ce8ec9b249fd5918d8450bbc`
+- Decompressed: `PixelOS-17.0-GSI_treble_arm64-ab-GAPPS-20261207.img`
+- Contains Android 17 SDK 37, VNDK 28–34 APEXes (vendor is VNDK 29), GApps,
+  Pixel setup wizard/themes/wallpapers/launcher components.
+- Release notes: disable Private Compute Services; if internet/Wi-Fi is broken
+  disable Treble app → Misc → Universal legacy-kernel BPF fallback; APN IPv4-only
+  for hotspot/DNS; may need removing unused VNDK APEXes on small partitions.
+- Status: **downloaded, verified, not yet flashed/tested.**
+
+### Fallback — PixelOS 16.2, Android 16 QPR2, arm64 A/B
+
+- Release: `Doze-off/PixelOS_GSI_treble` tag **`2026-06-28`**
+- File: `PixelOS-16.2-GSI_treble_arm64-ab-20260628.img.xz`
+  - 1,443,102,408 bytes compressed; **3,577,262,080 bytes uncompressed** (ext4)
+  - SHA-256: `d159c206695722765de147ec59de10c1c2d130e218aa034fb40f4f6fd3727752`
+- Decompressed: `PixelOS-16.2-GSI_treble_arm64-ab-20260628.img`
+- Contains Android 16 QPR2 SDK 36.1, VNDK 28–34, GMS/SetupWizard/Pixel apps.
+- Status: **downloaded, verified, not yet flashed/tested** (fallback if A17 QPR2
+  first build does not boot/stabilise on 4.19).
+
+### Old fallback still local
+
+- DerpFest 14 QPR1 (working checkpoint, Android 14) remains at
+  `DerpFest-arm64_bgN-14.0-unofficial-20240212.img.xz` + the full 9.5 GB
+  checkpoint under `backup/checkpoint-gsi-derpfest14-smooth-20261228/`.
+
+### Flash note
+
+`tools/flash-gsi-ke7.sh` recreates `system` at 4,658,950,144 B; PixelOS 17's
+4.02 GB image fits. New boot image **v94** (charger-mode real fuel gauge)
+should be flashed in LK fastboot alongside the GSI. `/data` is wiped by the GSI
+flash; the existing DerpFest checkpoint + `backup/v93-4.19-modules/` cover
+rollback and Magisk module restore.
