@@ -1771,3 +1771,48 @@ HAL.** Details also in `docs/android-rendering-bottleneck.md`.
   fallback remains `flash_images/boot_magisk31.img` via preloader/DA. Still
   open: LIGHT sensor reads 0 lux under vendor HAL; real fuel-gauge SoC needs
   vendor `fuelgauged` ABI alignment (currently fallback 50%).
+
+### 24.10 v78–v93: connectivity modules, real battery, audio amp, Wi-Fi, Sunwave fingerprint (2026-12-30)
+
+Full details, register/pin maps, stock camera pinctrl matrix, root causes and
+upstream-porting notes: **`docs/ke7-4.19-bringup-journal.md`**.
+
+- **LK boot-image limit:** boot-image kernel payload (`Image.gz-dtb`) must be
+  **under ~10 MiB** (working ceiling <10,000,000 B). v84 (~11.25 MB) and
+  v86/v87/v88 (~10.84 MB) hang at the Tecno logo with no USB/watchdog reset;
+  v83/v89/v90/v91/v92/v93 (9.907–9.956 MB) boot. Keep optional connectivity
+  built as modules (`wmt_drv`, `wlan_drv_gen4m`, `bt_drv`, `gps_drv`,
+  `fmradio_drv_mt6631`) overlaid via Magisk `ke7_419_conn`.
+- **Connectivity:** fixed `wmt_plat_init()` in `wmt_plat_alps.c` to call
+  `mtk_wcn_consys_hw_init()` for `WMT_CHIP_TYPE_SOC` (4.19 omitted it; NULL
+  `g_pdev` crashed `mtk_wmtd`). Consys/WMT calibration now works; Wi-Fi
+  auto-connects WPA2 and pings. BT kernel side works; Android 14 stack still
+  crashes at HCI opcode `0xc5a` (READ_DEFAULT_ERRONEOUS_DATA_REPORTING).
+  GPS HAL/MNLD/agpsd running (lock test pending); FM `/dev/fm` loaded.
+- **Battery:** replaced fallback with real fuel gauge via Infinix X663
+  `libfgauge_gm30.so` + `fuelgauged` (ABI 88/764/16/12/1016) in Magisk
+  `ke7_419_fg`; KE7 `bat_gm30` profile added as `ke7_battery_prop.dtsi`.
+  Real percentage/voltage/temp verified.
+- **Audio:** added stock `tran_audio` DTS node; `mt6768-mt6358.c` controls
+  external amp on GPIO39 via `Ext_Speaker_Amp_Switch`; vendor HAL path and
+  440 Hz tone verified (audible/user confirmation + mic/earpiece/headset/in-call
+  still pending).
+- **Fingerprint (v93):** imported Sunwave TEE driver `sunwave_fp_tee` (DT SPI0
+  + GPIO6 reset/GPIO7 EINT). Two fixes found by logs/disassembly:
+  1. vendor 2.1 wrapper needs `/proc/rlkdevinfo` containing `FINGERPRINT
+     sunwave` to load `swfingerprint.default.so` instead of missing
+     `fingerprint` HAL (added in `sf_ctl.c`; SELinux label `proc_rlkdevinfo`);
+  2. `sf_spi_clock_enable()` was a no-op for `SF_REE_MTK`, leaving SPI0 clock
+     gated so TEE SPI read zeros; enabled `mt_spi_enable_master_clk()` path
+     (v93).
+  Result: HAL detects Sunwave IC 0x8273 (SW9008c, 64x64), calibration and
+  enrolled template load, `fingerprint_open: read id ok`, framework
+  `FingerprintDetectClient` active. Physical touch/unlock + enrollment test
+  still pending.
+- **Other:** real cell info/AT channels work but physical SIM still absent
+  (only virtual slot 3); accel/proximity real; LIGHT 0 lux; PPM cpufreq log
+  spam floods dmesg; camera sensors not built yet (stock sensor list, I2C
+  buses, supplies and 52 camera pinctrl states recorded in journal).
+- **Current image:** `flash_images/boot-4.19-clang-v93-fpclk.img`.
+- **Open:** confirm fingerprint touch, physical SIM/cellular, audio routes,
+  GPS lock, FM, BT `0xc5a`, camera + DTS, LIGHT, PPM log spam, defconfig sync.

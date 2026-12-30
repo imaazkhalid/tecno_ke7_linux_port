@@ -35,6 +35,7 @@ map of everything else.
 | 22 | [ke7-qs-transparency.md](ke7-qs-transparency.md) | Opaque notification / Quick Settings shade (`qs_transparency=100`) |
 | 23 | [options-newer-android.md](options-newer-android.md) | Next options: newer Android GSI on 4.14, 4.19 port, mainline Linux/Android feasibility |
 | 24 | [workspace.md](workspace.md) | Single-location workspace map: dirs, backups, subrepos, local-only files, cleanup log |
+| 25 | [ke7-4.19-bringup-journal.md](ke7-4.19-bringup-journal.md) | **4.19 bring-up journal (v78–v93):** LK 10 MiB limit, connectivity/WMT fix, battery/audio, Sunwave fingerprint, camera pin map, flashing/debug notes |
 
 ## Deep reference (raw research)
 
