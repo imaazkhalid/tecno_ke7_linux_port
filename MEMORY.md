@@ -1844,17 +1844,21 @@ Full details: `docs/ke7-4.19-bringup-journal.md` §3.12.
   `CHARGE_COUNTER` 100,400→150,600 µAh in ~5 min. ~450 mA net is the max a
   500 mA laptop SDP port allows with screen off (~50 mA system load); faster
   charging needs a wall DCP/AC charger (DTS AC limit 2.05 A).
-- **v95 built (`flash_images/boot-4.19-clang-v95-chargefix.img`, payload
-  9,956,132 B, kernel #99, second_addr 0x40f00000,
-  `/tmp/opencode/boot_v95_32m.img`), not flashed yet:**
+- **v95 built and flashed/verified (2026-12-30 11:48):**
+  `flash_images/boot-4.19-clang-v95-chargefix.img`, payload 9,956,132 B,
+  kernel #99, second_addr 0x40f00000, `/tmp/opencode/boot_v95_32m.img`.
   1. `mtk_charger.c`: removed the probe-time force-disable power-path block.
   2. `mtk_battery.c`: removed the fake `STATUS=CHARGING` override; `battery_update()`
      now derives `BAT_STATUS` from VBUS + RT9471 powerpath enabled + `CHG_EN`
      (DISCHARGING when no VBUS, NOT_CHARGING when VBUS present but charging
      off, CHARGING when actually charging). Includes v94 charger-mode recovery
      FG fix (`is_recovery_mode()` includes charger boot modes).
-- **Caution:** currently running v93 only charges because `/proc/mtk_battery_cmd/en_power_path`
-  was manually set to 1; a normal reboot on v93 reverts to HZ/no charging.
-  Flash v95 before rebooting to Android. Battery 3% at 11:38; wait for enough
-  charge before PixelOS GSI flash (wipes /data, needs several minutes in
-  fastbootd).
+  Flashed via preloader/DA (`/tmp/opencode/flash_v95_preloader.sh`, misc zeroed),
+  booted to `sys.boot_completed=1`, uname `4.19.325-cip136-st20-g8a5999b3b138-dirty`.
+  Without any manual proc write: `/proc/mtk_battery_cmd/en_power_path=1`,
+  `battery/status=Charging`, `battery/current_now` -296 mA and rising
+  (AICR/ICHG 500 mA), temp 34 C, `dumpsys battery` status 2; dmesg RT9471
+  `CHG_EN=1, IC_STAT=fast-charge, STAT0=0xC0, STAT1=0x40`. Charger-mode real
+  percentage still needs a charger-mode boot test.
+- **Next:** flash PixelOS 17.0 GSI via fastbootd once battery charge is
+  sufficient; `/data` wipe requires restoring Magisk APK + `v93-4.19-modules`.

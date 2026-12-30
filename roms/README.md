@@ -65,7 +65,10 @@ for immediate flashing/offline rebuilds.
 ### Flash note
 
 `tools/flash-gsi-ke7.sh` recreates `system` at 4,658,950,144 B; PixelOS 17's
-4.02 GB image fits. New boot image **v94** (charger-mode real fuel gauge)
-should be flashed in LK fastboot alongside the GSI. `/data` is wiped by the GSI
-flash; the existing DerpFest checkpoint + `backup/v93-4.19-modules/` cover
-rollback and Magisk module restore.
+4.02 GB image fits. Boot image **v95**
+(`flash_images/boot-4.19-clang-v95-chargefix.img`) is flashed and verified on
+normal boot: includes v94 charger-mode real fuel gauge and the RT9471
+power-path fix (real charging, `IC_STAT=fast-charge`, ~0.45 A from a 500 mA
+laptop SDP port). `/data` is wiped by the GSI flash; the existing DerpFest
+checkpoint + `backup/v93-4.19-modules/` cover rollback and Magisk module
+restore.
