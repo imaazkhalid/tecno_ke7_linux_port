@@ -6,7 +6,7 @@ possibly Wi-Fi credentials):
 
 | Checkpoint | State | Path |
 |---|---|---|
-| **Current** (2026-12-31) | **PixelOS 16.2 (Android 16 QSSI, SDK 36) + 4.19.325 v113 kernel + Magisk 31.1 + two physical SIMs working** | `backup/checkpoint-pixelos16-2-v113-20261231/` |
+| **Current** (2026-12-31) | **PixelOS 16.2 (Android 16 QSSI, SDK 36) + 4.19.325 v113 kernel + Magisk 31.1 + two physical SIMs working** | `backup/checkpoint-pixelos16-2-v113-final-20261231/` |
 | Older (2026-12-28) | DerpFest 14 QPR1 GSI on stock 4.14 kernel + Magisk 31.1 + smooth/Wi-Fi/vibration fixes | `backup/checkpoint-gsi-derpfest14-smooth-20261228/` |
 
 `tools/restore-checkpoint.sh` now defaults to the current PixelOS 16.2 v113
@@ -31,12 +31,20 @@ Chunk stream format (after gzip): repeated records
 `ke7_checkpoint_chunks.py` converts a chunk stream into a standard Android sparse
 image (`*.simg`, DONT_CARE holes) that `fastboot`/fastbootd expands.
 
-## Current checkpoint — PixelOS 16.2 + v113 (2026-12-31)
+## Current checkpoint — PixelOS 16.2 + v113 final (2026-12-31)
 
-Path: `backup/checkpoint-pixelos16-2-v113-20261231/`
+Path: `backup/checkpoint-pixelos16-2-v113-final-20261231/` (built 19:06:46,
+from a clean v113 boot after all 2026-12-31 fixes; replaces and supersedes the
+deleted morning checkpoint `checkpoint-pixelos16-2-v113-20261231/`).
 
 Contains the working phone state used daily:
 
+- **Post-reboot fixes included:** s2idle forced (`98-ke7-s2idle.sh`), PM debug
+  (`97-ke7-pmdebug.sh`), pnpmgr watcher (`98-ke7-no-pnpmgr.sh`, optimized
+  short-lived version), Chrome on Doze whitelist, icon-shape fixer
+  (`96-ke7-icon-shape-fix.sh`, `sys.user.0.ce_available` check fixed), etc.
+  DT2W and BT boost experiments were reverted (clean v113 image, stock
+  `WMT_SOC.cfg`).
 - **Android:** PixelOS 16.2 GSI, Android 16 QPR2, build `BP4A.251205.006`
   (SDK 36, security patch 2026-06-01), Google apps installed.
 - **Kernel:** 4.19.325 downstream v113 (`#122`,
@@ -47,7 +55,8 @@ Contains the working phone state used daily:
   `ke7_419_conn`, `ke7_419_fg`, `ke7_camera` (with `imgsensor.ko`),
   `ke7_smooth_fix` (printk + SF backpressure/blur off + GED KPI),
   `ke7_wifi_mac`, `ke7_bootanim`, `ke7_novsim` (vSIM disabled),
-  `ke7_cutout`, `ke7_sysui`; `ke7_419_logd` disabled.
+  `ke7_cutout`, `ke7_sysui`, YouTube / YouTube Music Morphe modules;
+  `ke7_419_logd` disabled.
 - **Display:** density **272**, left-only cutout/SystemUI RRO, animation scales
   as set in the saved settings DB (0.5×); smoothness/touch GPU boost active.
 - **Flashlight/camera:** dual-channel OCP81375 driver (rear/front independent
@@ -61,16 +70,20 @@ Contains the working phone state used daily:
   Wi-Fi networks/keys, app data, device-specific calibration/NV partitions.
   **Never commit or upload any checkpoint file.**
 
-Measured size and chunk statistics (2026-12-31):
+Measured size and chunk statistics (2026-12-31 evening):
 
 ```
-Total directory: 13 GB (raw/ 1.8 GiB, chunks/ 10.4 GiB; 13,099,623,123 bytes)
-- chunks/super.chunks.gz: 2,761,063,653 bytes compressed (09:43:43)
+Total directory: 23 GB (raw/ 1.8 GiB, chunks/ 21 GiB)
+- chunks/super.chunks.gz: 2,761,063,653 bytes compressed (18:21)
   total=5242880000 chunks=4871 nonzero_bytes=5107613696 nonzero_MiB=4871.0 crc_ok=True
-- chunks/userdata.chunks.gz: 8,430,338,046 bytes compressed (09:59:48)
-  total=55395188736 chunks=9703 nonzero_bytes=10174332928 nonzero_MiB=9703.0 crc_ok=True
+- chunks/userdata.chunks.gz: 19,286,944,070 bytes compressed (18:58)
+  total=55395188736 chunks=20864 nonzero_bytes=21877489664 nonzero_MiB=20864.0 crc_ok=True
 - MANIFEST.sha256: 68 entries (69 files including MANIFEST), `sha256sum -c` OK
 ```
+
+Note: userdata has 20864 non-zero 1 MiB chunks (20.4 GiB raw) because F2FS
+free blocks contain non-zero stale data; `ke7_sparse_tool` skips only all-zero
+chunks.
 
 ## Older checkpoint — DerpFest 14 GSI (2026-12-28)
 
@@ -103,7 +116,7 @@ cannot reach fastboot at all, see the BROM/DA fallback below.
 ```bash
 cd /run/media/mk/Backup/Documents/tecno_ke7_linux_port
 ./tools/restore-checkpoint.sh
-# current checkpoint = backup/checkpoint-pixelos16-2-v113-20261231
+# current checkpoint = backup/checkpoint-pixelos16-2-v113-final-20261231
 # older DerpFest 14:
 ./tools/restore-checkpoint.sh backup/checkpoint-gsi-derpfest14-smooth-20261228
 ```
@@ -169,7 +182,7 @@ Use mtkclient's venv and our sparse-aware offline restore:
 
 ```bash
 ./mtk-venv/bin/python tools/brom-restore-checkpoint.py \
-  backup/checkpoint-pixelos16-2-v113-20261231
+  backup/checkpoint-pixelos16-2-v113-final-20261231
 ./tools/brom-reboot-normal.sh
 ```
 
@@ -200,4 +213,7 @@ Power briefly.
   `persist.sysui.disableBlur=1`; `persist.sys.phh.enable_sf_*_backpressure=0`.
 - Flashlight: OCP81375 dual-channel, logical devices rear(ch0)/front(ch1),
   registered `flashlights-ocp81375 0 0 0` and `1 0 0`.
-- Checkpoint archive size: see measured stats above.
+- Post-boot sanity: `mem_sleep=[s2idle]`, `console_suspend=N`, pnpmgr stopped,
+  Chrome Doze-whitelisted (`user,com.android.chrome,10187`), `/sys/touchpanel/double_tap=0`,
+  `WMT_SOC.cfg` stock (`bt_tssi_target=3776`).
+- Checkpoint archive size: see measured stats above (23 GB).

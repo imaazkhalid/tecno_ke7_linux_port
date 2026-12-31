@@ -13,10 +13,12 @@ hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every se
 boost user-verified smooth, blur/backpressure off, cutout/SystemUI fixed at
 density 272, back/front cameras stream, dual-channel OCP81375 front/rear
 flashlight + KE7 Torch app fixed, **physical SIMs working** (Ufone slot 0 +
-Zong slot 1, LTE + mobile data verified), checkpoint
-`backup/checkpoint-pixelos16-2-v113-20261231/` created, 4.19 kernel source
-published as patch series + config; see §24.14–24.16 and
-`docs/ke7-4.19-bringup-journal.md`.
+Zong slot 1, LTE + mobile data verified), s2idle + pnpmgr/Chrome/icon-shape
+post-reboot fixes installed, clean v113 kernel restored (DT2W and BT boost
+experiments reverted), fresh final checkpoint
+`backup/checkpoint-pixelos16-2-v113-final-20261231/` verified, old checkpoint
+deleted; 4.19 kernel source published as patch series + config; see
+§24.14–24.17 and `docs/ke7-4.19-bringup-journal.md`.
 (Earlier: workspace consolidation §22, §16-21 fixes/checkpoint.)
 
 
@@ -35,7 +37,7 @@ published as patch series + config; see §24.14–24.16 and
 > **2026-12-31:** phone runs **PixelOS 16.2** (Android 16, SDK 36) with
 > **4.19.325 v113** (`flash_images/boot-4.19-clang-v113-dualflash.img`),
 > Magisk 31.1, and two working physical SIMs (Ufone slot 0, Zong slot 1);
-> checkpoint `backup/checkpoint-pixelos16-2-v113-20261231/`; stock fallback
+> checkpoint `backup/checkpoint-pixelos16-2-v113-final-20261231/`; stock fallback
 > remains `flash_images/boot_magisk31.img`. See §24.14–24.16.
 > The table below is the 2026-10-31 retail/Linux-port snapshot.
 
@@ -60,7 +62,7 @@ published as patch series + config; see §24.14–24.16 and
 
 | Path | Contents |
 |---|---|
-| `backup/checkpoint-pixelos16-2-v113-20261231/` | **current working state (13 GB)**: PixelOS 16.2 Android 16 + 4.19.325 v113 + Magisk 31.1 + dual physical SIMs; raw small partitions, sparse super/userdata chunks, metadata, MANIFEST (69 files) verified. Private/local — never publish. |
+| `backup/checkpoint-pixelos16-2-v113-final-20261231/` | **current working state**: PixelOS 16.2 Android 16 + 4.19.325 v113 + Magisk 31.1 + dual physical SIMs + s2idle/pnpmgr/Chrome/icon-shape fixes; raw small partitions, sparse super/userdata chunks, metadata, MANIFEST verified. Private/local — never publish. (Old `checkpoint-pixelos16-2-v113-20261231` deleted.) |
 | `backup/checkpoint-gsi-derpfest14-smooth-20261228/` | **older rollback (9.5 GB)**: Android 14 DerpFest + stock 4.14 + Magisk 31.1 + smooth/Wi-Fi/vibration fixes. |
 | `backup/arch_state_20261025/` | **the Linux port**: GPT, p1–p36/p40/p41/p42 raw, boot0/boot1, `rootfs.tar.zst` (2.4 GB → 673 packages, full Arch + Phosh + home), `esp.tar.zst` (50 MB) |
 | `backup/known-good-rooted-20261031-124522/` | rooted Android: boot/recovery/vbmeta*/misc/seccfg/boot_para/proinfo/NV/protect + SHA-256 |
@@ -2151,3 +2153,30 @@ User paused work to turn off laptop and travel. Resume from this state.
 - **Docs updated:** journal §3.20 + §5 checklist, `docs/ke7-vsim.md` (resolved
   via `ke7_novsim`, don't use `dsds`), `docs/sources.md`, `docs/index.md`,
   `patches/README.md`, `docs/checkpoint.md`, `docs/workspace.md`.
+
+## 24.17 Final cleanup + fresh checkpoint (2026-12-31 evening)
+
+- **Spontaneous reboot fix verified:** s2idle forced via
+  `/data/adb/service.d/98-ke7-s2idle.sh` (stays stable; deep-suspend rt9471
+  MIVR IRQ storm root cause documented in `docs/ke7-spontaneous-reboots.md`).
+- **Post-reboot fixes installed & verified on clean v113 boot:**
+  `98-ke7-no-pnpmgr.sh` (optimized: wait boot_completed+3s, stop pnpmgr,
+  confirm ~10s, exit — no permanent 5 s poll), Chrome on Doze whitelist,
+  `96-ke7-icon-shape-fix.sh` (fixed `sys.user.0.ce_available` check: value is
+  `"1"`, not `"true"`; toggles Pixel Launcher shape via its
+  `grid_control` provider; verified 18:14:10 `circle -> square -> circle`,
+  screenshot circular icons).
+- **Tap-to-wake (DT2W) dropped:** real active driver is
+  `NT36xxx_HOSTDL_SPI/nt36xxx.c` (not `NT36672`). v114–v116 tests: host cmd
+  0x13 reaches chip (ack 0x00) but no touch IRQ/gesture packet on double-tap;
+  chip stops answering SPI while in gesture mode; stock 4.14 NVT driver had
+  no gesture symbols. All changes reverted; clean v113 boot image flashed
+  (`boot-4.19-clang-v113-dualflash.img`), no `95-ke7-dt2w.sh`.
+- **Bluetooth boost dropped:** WMT_SOC.cfg `bt_tssi_target` 3776→4200 test
+  showed no change (btmgmt TX power still 8/8, RSSI -10/-11 dBm); module
+  removed, stock WMT_SOC.cfg restored (`3776`). RF calibration missing
+  (nvram/nvdata zeroed) remains the likely limit.
+- **Fresh checkpoint:** `backup/checkpoint-pixelos16-2-v113-final-20261231/`
+  created from clean v113 boot with all fixes; old
+  `backup/checkpoint-pixelos16-2-v113-20261231/` deleted after verification.
+  Restore scripts default to the new path; docs updated.

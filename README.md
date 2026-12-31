@@ -80,7 +80,7 @@ hardware bring-up in progress. Highlights:
   Unicom vSIM is disabled by `ke7_novsim` without shrinking the 3-modem layout.
   Real calls/SMS/VoLTE field test still open.
 - **Checkpoint & sources:** full working snapshot in
-  `backup/checkpoint-pixelos16-2-v113-20261231/` on the external drive
+  `backup/checkpoint-pixelos16-2-v113-final-20261231/` on the external drive
   ([checkpoint guide](docs/checkpoint.md)); 4.19 kernel changes published as
   [`patches/downstream-4.19/`](patches/downstream-4.19) + exact config
   ([build guide](docs/ke7-4.19-source.md)).
@@ -112,7 +112,7 @@ The Android side got a major smoothness fix and some hardware-behavior notes:
   `settings put system qs_transparency 100` (DerpFest shade opacity).
 - **[Working checkpoints & restore](docs/checkpoint.md)** — full snapshots on the
   external drive: current **PixelOS 16.2 + v113** state
-  (`backup/checkpoint-pixelos16-2-v113-20261231/`) and the older DerpFest 14 GSI
+  (`backup/checkpoint-pixelos16-2-v113-final-20261231/`) and the older DerpFest 14 GSI
   state (`backup/checkpoint-gsi-derpfest14-smooth-20261228/`), with restore scripts.
 - **[The mystery "China Unicom" SIM](docs/ke7-vsim.md)** — it is a MediaTek/Transsion
   virtual SIM (vSIM) on a third logical slot, not an eUICC eSIM. The first disable

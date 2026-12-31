@@ -31,7 +31,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 ADB="${ADB:-$REPO/platform-tools/adb}"
 FASTBOOT="${FASTBOOT:-fastboot}"
 PY="${PYTHON:-python3}"
-DEFAULT_CKPT="$REPO/backup/checkpoint-pixelos16-2-v113-20261231"
+DEFAULT_CKPT="$REPO/backup/checkpoint-pixelos16-2-v113-final-20261231"
 if [[ $# -eq 0 || "${1:-}" == -* ]]; then
   CKPT="$DEFAULT_CKPT"
 else

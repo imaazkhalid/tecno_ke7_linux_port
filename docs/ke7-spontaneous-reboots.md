@@ -81,4 +81,6 @@ Status: **interim userspace mitigation applied; root-cause kernel fix pending**
   could be a separate panic path (check pstore text of older expdb records
   when investigating).
 * The pre-fix checkpoint `backup/checkpoint-pixelos16-2-v113-20261231/` was
-  left in place (fresh checkpoint + removal wait for a real kernel fix).
+  replaced and deleted on 2026-12-31 after the fresh checkpoint
+  `backup/checkpoint-pixelos16-2-v113-final-20261231/` (with the s2idle and
+  pnpmgr/Chrome/icon fixes applied) was created and verified.

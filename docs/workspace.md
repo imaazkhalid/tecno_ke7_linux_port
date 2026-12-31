@@ -16,7 +16,7 @@ layers:
 Current phone state (2026-12-31): **PixelOS 16.2** (Android 16 QSSI, SDK 36) on
 **4.19.325 v113** kernel with Magisk 31.1 and two working physical SIMs (Ufone
 slot 0, Zong slot 1) — checkpoint
-`backup/checkpoint-pixelos16-2-v113-20261231/`. The older Android 14 DerpFest
+`backup/checkpoint-pixelos16-2-v113-final-20261231/`. The older Android 14 DerpFest
 checkpoint remains at `backup/checkpoint-gsi-derpfest14-smooth-20261228/`. The
 mainline Arch/Phosh port is archived, not currently flashed. See `MEMORY.md`
 §1-21 and `docs/checkpoint.md`.
@@ -47,7 +47,7 @@ mainline Arch/Phosh port is archived, not currently flashed. See `MEMORY.md`
 
 | Path | Size | What it is / rules |
 |---|---:|---|
-| `backup/` | ~41 GB after 2026-12-31 checkpoint | All restore sets (hardlink-deduped 2026-12-29). **Do not move hard-coded directory names** (see §3); restore scripts now default to `checkpoint-pixelos16-2-v113-20261231` |
+| `backup/` | ~51 GB after 2026-12-31 final checkpoint | All restore sets (hardlink-deduped 2026-12-29). **Do not move hard-coded directory names** (see §3); restore scripts now default to `checkpoint-pixelos16-2-v113-final-20261231` |
 | `roms/` (images) | ~10.3 GB | Local GSI images: DerpFest 14 `.img.xz`, PixelOS 17.0 A17 QPR2 (+GApps), PixelOS 16.2 A16 QPR2 fallback — all SHA-256 verified, with decompressed PixelOS `.img` present for offline flashing; Magisk `v31.1` APK, logs/screenshots |
 | `firmware/` | ~14 GB | `stock/` = unpacked V060 package + helpers; `stock_retail/` = full verified V478 factory set including factory zip, sparse `super.img` and `super.raw` (MD5 `70d553eb...`), `bin/` 15/15 manifest checked; `ota/` = V472→V478 OTA; `device_gpt_before_retail.txt` |
 | `flash_images/` | ~1.1 GB | Boot images: `boot_magisk31.img` (matching current phone), stock pieces, 4.19 v1-v46 iterations (referenced by docs/MEMORY), U-Boot test images |
@@ -84,11 +84,11 @@ mainline Arch/Phosh port is archived, not currently flashed. See `MEMORY.md`
 
 ---
 
-## 3. Backup inventory (`backup/`, ~30 GB)
+## 3. Backup inventory (`backup/`, ~51 GB)
 
 | Backup | Size | What it is / restore path |
 |---|---:|---|
-| `checkpoint-pixelos16-2-v113-20261231/` | 13 GB | **Canonical current working state** (PixelOS 16.2 Android 16 + 4.19.325 v113 + Magisk 31.1 + dual physical SIMs + all modules/apps/settings). `MANIFEST.sha256` (68 entries / 69 files incl. manifest) verified; super 4871 chunks / userdata 9703 chunks CRC-verified; default for `tools/restore-checkpoint.sh` and `tools/brom-restore-checkpoint.py` (BROM script not device-tested). **Private: contains personal/SIM data — never publish** |
+| `checkpoint-pixelos16-2-v113-final-20261231/` | 23 GB | **Canonical current working state** (PixelOS 16.2 Android 16 + 4.19.325 v113 + Magisk 31.1 + dual physical SIMs + all modules/apps/settings + s2idle/pnpmgr/Chrome/icon-shape fixes, clean v113). `MANIFEST.sha256` (68 entries / 69 files incl. manifest) verified; super 4871 chunks / userdata 20864 chunks CRC-verified; default for `tools/restore-checkpoint.sh` and `tools/brom-restore-checkpoint.py` (BROM script not device-tested). Replaced and deleted the morning `checkpoint-pixelos16-2-v113-20261231/`. **Private: contains personal/SIM data — never publish** |
 | `checkpoint-gsi-derpfest14-smooth-20261228/` | 9.5 GB | Previous working state (Android 14 DerpFest 14 GSI on stock 4.14 + Magisk + smooth/Wi-Fi/vibration/opaque-shade fixes). `MANIFEST.sha256` (68 files) verified; restore explicitly via `tools/restore-checkpoint.sh backup/checkpoint-gsi-derpfest14-smooth-20261228`; `RESTORE.md` |
 | `android-all-20261031-1945/` | 1.8 GB | Full readable partition dump from 2026-10-31 (includes cache/esp, NV/calibration, vendor, boot0/1, GPT); README + manifest inside |
 | `android-full-20261031-132104/` | 14 GB | `super.img.zst` and `userdata.img.zst` stock Android 10 reference (decompressed super md5 `3ae24dec…` ≠ factory V478 `70d553eb…`; verify before using as factory stock) |
@@ -98,7 +98,7 @@ mainline Arch/Phosh port is archived, not currently flashed. See `MEMORY.md`
 | `backup/*.bin` loose files | | Old small-partition dumps; duplicates across snapshots hardlinked (contents/manifests unchanged) |
 | `backup/legacy/` | small | Archived stale `.ai` rules and dead META desktop shortcuts (moved here 2026-12-29) |
 
-Restore scripts default to `checkpoint-pixelos16-2-v113-20261231`; the older
+Restore scripts default to `checkpoint-pixelos16-2-v113-final-20261231`; the older
 `checkpoint-gsi-derpfest14-smooth-20261228` and `arch_state_20261025` names must
 be kept (checkpoints are hard-coded fallbacks/references). Do not commit
 `backup/` to git.
@@ -194,7 +194,7 @@ git -C ke7_dump status --short              # clean after 2026-12-29 fix
 ./tools/verify_firmware.sh
 
 # checkpoint integrity
-(cd backup/checkpoint-pixelos16-2-v113-20261231 && sha256sum -c MANIFEST.sha256 | tail)
+(cd backup/checkpoint-pixelos16-2-v113-final-20261231 && sha256sum -c MANIFEST.sha256 | tail)
 (cd backup/checkpoint-gsi-derpfest14-smooth-20261228 && sha256sum -c MANIFEST.sha256 | tail)
 
 # phone (currently PixelOS 16.2 on 4.19.325 v113) sanity
