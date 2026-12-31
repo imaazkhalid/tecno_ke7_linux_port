@@ -9,9 +9,9 @@
 ## 2. Hardware & device reference
 - **Device:** Tecno Spark 6 (`KE7` / `KE7 JS1`).
 - **SoC:** MediaTek Helio G70 (`MT6769V` / `MT6768`, HW Code `0x707`, arch `k68v1`).
-- **OS:** current phone = Android 14 DerpFest GSI on stock 4.14 (checkpoint `backup/checkpoint-...-20261228/`); archived mainline port = pure 64-bit (`aarch64`) Arch Linux ARM + GNOME Phosh on Linux 6.18 (backup/arch_state_20261025, not currently flashed). See `docs/options-newer-android.md`.
-- **Storage:** eMMC `/dev/mmcblk0`. **Rootfs on SD card** `/dev/mmcblk1`: 1 GB FAT16 `BOOT` + 13.6 GB ext4 `KE7ROOT`, PARTUUID `30d61490-6ca8-4f0c-9016-c5259867fcb3`. ESP `/dev/mmcblk0p40` (vfat, 512 MB, mounts `/boot`). Internal `p43` = **Android `/data` (f2fs)** (old internal Arch rootfs gone); `p41` = legacy rootfs, unused.
-- **Live kernel:** Mainline Linux `6.18.0-gf612f7e0293a-dirty #7`.
+- **OS:** current phone (2026-12-31) = **PixelOS 16.2 (Android 16, SDK 36)** on **4.19.325 downstream v113** with Magisk 31.1 and two working physical SIMs (Ufone slot 0, Zong slot 1); checkpoint `backup/checkpoint-pixelos16-2-v113-20261231/`. Older DerpFest 14 checkpoint `backup/checkpoint-gsi-derpfest14-smooth-20261228/`; archived mainline port = pure 64-bit (`aarch64`) Arch Linux ARM + GNOME Phosh on Linux 6.18 (`backup/arch_state_20261025`, not currently flashed). See `docs/options-newer-android.md` and `docs/checkpoint.md`.
+- **Storage:** eMMC `/dev/mmcblk0`. **Rootfs on SD card** `/dev/mmcblk1`: 1 GB FAT16 `BOOT` + 13.6 GB ext4 `KE7ROOT`, PARTUUID `30d61490-6ca8-4f0c-9016-c5259867fcb3` (mainline port). ESP `/dev/mmcblk0p40` (vfat, 512 MB). Internal `p43` = **Android `/data` (f2fs)**; `p41` = legacy rootfs, unused.
+- **Live kernel:** `4.19.325-cip136-st20-gf32a64add4ca-dirty #122` (v113, source commit `df0021441`; boot image `flash_images/boot-4.19-clang-v113-dualflash.img`). 4.19 sources published in `patches/downstream-4.19/` + `configs/ke7-4.19-clang.config`. Mainline `6.18.0-...` is archived/not flashed.
 - **USB gadget net:** host `enp0s20f0u3` `172.16.42.1/24`; device `usb0` `172.16.42.2/24`; SSH `ssh -F /dev/null -o StrictHostKeyChecking=no root@172.16.42.2`.
 - **Proxy/internet:** laptop proxy on host port 8080 (`fast_proxy.py`); device routes via `172.16.42.1` or proxy `http://172.16.42.1:8080`.
 
@@ -36,7 +36,8 @@ Repo root: `/run/media/mk/Backup/Documents/tecno_ke7_linux_port` (external drive
 | Firmware (local) | V478 factory component set `firmware/stock_retail/KE7-H693HJKM-Q-GL-220729V478(MobiFirmware.com)/` + `firmware/stock_retail/bin/` (15/15 manifest images verified via `tools/verify_firmware.sh`; factory `super.img`/`super.raw` not downloaded — `flash_retail.sh` needs it); V060 full `firmware/stock/...` + helpers (auto raw super); V472→V478 OTA `firmware/ota/...`. Details: `firmware/stock_retail/README.md`, `docs/firmware.md`, `docs/workspace.md` §5 |
 | U-Boot images | repo root `u-boot*.img`, `boot-uboot*.img` (already 32 MiB `ANDROID!` images) |
 | Flash helpers | `tools/` — `brom-flash-one.sh`, `boot-to-linux.sh`, `boot-to-android.sh`, `boot-watch.sh`, `usb-watch.sh` |
-| Kernel source / DTS | `linux/`, DTS `linux/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts` |
+| Kernel source / DTS | Active Android kernel: `downstream-src/` (changes in `patches/downstream-4.19/`, exact config `configs/ke7-4.19-clang.config`, guide `docs/ke7-4.19-source.md`). Archived mainline: `linux/`, DTS `linux/arch/arm64/boot/dts/mediatek/mt6768-tecno-ke7.dts`. |
+| Current checkpoint | `backup/checkpoint-pixelos16-2-v113-20261231/` (PixelOS 16.2 + v113 + SIMs; private, never publish) |
 
 ### 3.3 Partition map (eMMC, GPT `gpt_primary.bin`)
 ```

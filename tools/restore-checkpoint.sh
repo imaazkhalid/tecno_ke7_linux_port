@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # restore-checkpoint.sh — restore a KE7 checkpoint created by backup-gsi-checkpoint.sh
 #
-# Restores the exact DerpFest 14 GSI + Magisk 31.1 + smoothness/Wi-Fi/vibration
-# state. Checkpoint stores small partitions raw, and super/userdata as custom
+# Default restores the current PixelOS 16.2 (Android 16) + 4.19.325 v113 +
+# Magisk 31.1 + physical SIMs state; pass an older checkpoint dir (e.g.
+# backup/checkpoint-gsi-derpfest14-smooth-20261228) to restore that instead.
+# Checkpoint stores small partitions raw, and super/userdata as custom
 # sparse chunk streams (skips all-zero 1 MiB chunks, per-chunk CRC32).
 #
 # Flashing is split across the two fastboot implementations (tested layout on KE7):
@@ -29,7 +31,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 ADB="${ADB:-$REPO/platform-tools/adb}"
 FASTBOOT="${FASTBOOT:-fastboot}"
 PY="${PYTHON:-python3}"
-DEFAULT_CKPT="$REPO/backup/checkpoint-gsi-derpfest14-smooth-20261228"
+DEFAULT_CKPT="$REPO/backup/checkpoint-pixelos16-2-v113-20261231"
 if [[ $# -eq 0 || "${1:-}" == -* ]]; then
   CKPT="$DEFAULT_CKPT"
 else
@@ -142,10 +144,10 @@ if [ "$st" != "1" ]; then
   exit 1
 fi
 sleep 8
-"$ADB" shell 'su -c "echo build=\$(getprop ro.build.display.id) android=\$(getprop ro.build.version.release); echo printk=\$(cat /proc/sys/kernel/printk); echo macwifi=\$(cat /data/vendor/macwifi); ip link show wlan0 2>/dev/null | grep ether; echo sim=\$(getprop gsm.sim.state); echo phone=\$(getprop gsm.current.phone-type); echo dt2w=\$(getprop persist.sys.phh.transsion.dt2w); echo qs_transparency=\$(settings get system qs_transparency); echo pmic_vibr=\$(cat /sys/kernel/debug/mtk_pmic/dump_pmic_reg 2>/dev/null | grep -o \"Reg\\[0x1e44\\]=0x[0-9a-f]*\"); ps -A | grep -q com.android.systemui && echo systemui=running; dumpsys isub 2>/dev/null | grep -m1 \"Active modem count\" || true"'
+"$ADB" shell 'su -c "echo build=\$(getprop ro.build.display.id) android=\$(getprop ro.build.version.release) kernel=\$(uname -r); echo density=\$(wm density | grep -i Override); echo printk=\$(cat /proc/sys/kernel/printk); echo macwifi=\$(cat /data/vendor/macwifi); ip link show wlan0 2>/dev/null | grep ether; echo sim=\$(getprop gsm.sim.state) op=\$(getprop gsm.operator.alpha); echo phone=\$(getprop gsm.current.phone-type); echo dt2w=\$(getprop persist.sys.phh.transsion.dt2w); echo qs_transparency=\$(settings get system qs_transparency); echo pmic_vibr=\$(cat /sys/kernel/debug/mtk_pmic/dump_pmic_reg 2>/dev/null | grep -o \"Reg\\[0x1e44\\]=0x[0-9a-f]*\"); ps -A | grep -q com.android.systemui && echo systemui=running; dumpsys isub 2>/dev/null | grep -m1 \"Active modem count\" || true"'
 
 if [ "$KEEP_TMP" = 0 ]; then
   rm -rf "$TMP"
 fi
 echo
-echo "Restore done. Verify Settings scrolling feels 60fps, vibration strength, and logcat has no SystemUI crashes."
+echo "Restore done. Verify both SIMs register/signal, Settings scrolling feels smooth, flashlight front/rear works, and logcat has no SystemUI crashes."

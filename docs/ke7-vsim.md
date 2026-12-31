@@ -2,8 +2,13 @@
 
 **Short answer:** it is a **MediaTek/Transsion virtual SIM (vSIM / soft SIM)** on a
 third logical SIM slot, not a removable SIM and not a GSMA eUICC eSIM. It cannot be
-replaced with a Pakistani eSIM profile. A safe way to disable it is still open;
-the first attempt is documented below so nobody repeats the crash.
+replaced with a Pakistani eSIM profile.
+
+**Status (2026-12-31): resolved.** The Magisk module `ke7_novsim` disables the
+vendor external/vSIM support at post-fs-data, so slot 2 is `ABSENT` and both
+physical SIM slots work normally. Source: [`../tools/magisk/ke7_novsim/`](../tools/magisk/ke7_novsim).
+Do **not** shrink the modem count to `dsds`/2 (see crash below); keep the
+3-modem layout (`tsts`) and only disable external/vSIM support.
 
 ---
 
@@ -73,7 +78,35 @@ Practical alternatives: put a normal Pakistani nano-SIM in either physical slot,
 or use a physical eSIM adapter card (5ber/9eSIM/etc.) that presents profiles to
 the phone as a regular SIM.
 
-## Attempted disable — DO NOT USE (causes SystemUI crash loop)
+## Working disable — `ke7_novsim` (keep 3 modems, disable external/vSIM only)
+
+Final module (`tools/magisk/ke7_novsim/post-fs-data.sh`) runs before
+`mtkfusionrild` starts and resets only the vendor external/vSIM gates:
+
+```sh
+resetprop ro.vendor.mtk_external_sim_support 0
+resetprop ro.vendor.mtk_external_sim_only_slots 0
+resetprop ro.vendor.mtk_persist_vsim_disabled 1
+```
+
+It deliberately leaves `persist.radio.multisim.config` /
+`persist.vendor.radio.msimmode` / `ro.vendor.radio.max.multisim` as `tsts`
+(3 logical modems), so phone/carrier arrays stay length 3 and the old crash does
+not happen. Verified on PixelOS 16.2 after reboot with two physical SIMs:
+
+- props read `0 / 0 / 1`; `gsm.sim.state=LOADED,LOADED,ABSENT`
+  (slot 0 Ufone, slot 1 Zong, slot 2 absent).
+- `dumpsys isub`: `Active modem count=3`; active subscriptions id=2 (Zong,
+  slot 1) and id=3 (Ufone, slot 0). A stale inactive subscription id=1
+  (`simSlotIndex=-1`, old China Unicom vSIM) remains in the telephony DB but is
+  harmless; do not delete rows by hand unless also prepared to fix the DB.
+- Both phones register `IN_SERVICE` LTE (`Phone0 UFONE`, `Phone1 Zong`,
+  `Phone2 POWER_OFF` with absent SIM); mobile data brings up `ccmni0` and a
+  `CELLULAR` network. Details in `ke7-4.19-bringup-journal.md` §3.20.
+- `SystemUI` stays up; no carrier-text crash. Keep the module installed on every
+  clean flash/restore (the checkpoint includes it).
+
+## Failed attempt — DO NOT USE (shrinking modem count causes SystemUI crash loop)
 
 A Magisk post-fs-data watcher was tested to override the vendor props before
 `mtkfusionrild` starts (RIL starts ~36 s uptime; vendor build.prop loads ~33.5 s):
@@ -118,11 +151,13 @@ reboot
 After reboot: Active modem count=3, `gsm.sim.state=ABSENT,ABSENT,LOADED`,
 SystemUI running, crash count 0.
 
-### Safer paths to revisit (not yet verified)
+### Safer paths (path 1 is now implemented as `ke7_novsim`)
 
-1. Keep the 3-slot configuration and disable only the vSIM/test-SIM load on slot 2
-   (find the modem/RIL switch instead of shrinking phone count), so carrier arrays
-   stay length 3.
+1. **Done:** keep the 3-slot configuration and disable only the vSIM/test-SIM
+   load on slot 2 via `ro.vendor.mtk_external_sim_support=0`,
+   `ro.vendor.mtk_external_sim_only_slots=0`,
+   `ro.vendor.mtk_persist_vsim_disabled=1` (see above), so carrier arrays stay
+   length 3.
 2. Or, if shrinking to `dsds`, also clear telephony data/subscription databases
    (`com.android.phone` / telephony provider; or clean flash) so no `simSlotIndex=2`
    record survives, then verify SystemUI stays up.

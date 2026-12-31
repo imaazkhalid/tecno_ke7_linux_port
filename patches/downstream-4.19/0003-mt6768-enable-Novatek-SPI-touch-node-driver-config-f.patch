@@ -1,0 +1,68 @@
+From 2988cc1a15bffd15a6fd5c5deb1ae15d16de9954 Mon Sep 17 00:00:00 2001
+From: Maaz Khalid <imaazkhalid@gmail.com>
+Date: Tue, 29 Dec 2026 21:26:29 +0500
+Subject: [PATCH 3/9] mt6768: enable Novatek SPI touch node + driver config;
+ fix backlight 8-bit to 10-bit mapping
+
+---
+ arch/arm64/boot/dts/mediatek/mt6768.dts    | 28 ++++++++++++++++++++++
+ arch/arm64/configs/vendor/mt6768_defconfig |  3 +++
+ 2 files changed, 31 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6768.dts b/arch/arm64/boot/dts/mediatek/mt6768.dts
+index 9d7f4e033..f71caccea 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6768.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6768.dts
+@@ -2558,6 +2558,22 @@ defined(CONFIG_MTK_CAM_SECURITY_SUPPORT)
+ 			 <&topckgen CLK_TOP_SPI_SEL>,
+ 			 <&infracfg_ao CLK_IFR_SPI2>;
+ 		clock-names = "parent-clk", "sel-clk", "spi-clk";
++		status = "okay";
++		pinctrl-names = "default";
++		pinctrl-0 = <&spi2_pins>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		touch@0 {
++			compatible = "novatek,NVT-ts-spi";
++			reg = <0>;
++			status = "okay";
++			spi-max-frequency = <13600000>;
++			novatek,reset-gpio = <&pio 0 0>;
++			novatek,irq-gpio = <&pio 1 0x2001>;
++			novatek,swrst-n8-addr = <0x03F0FE>;
++			novatek,spi-rd-fast-addr = <0x03F310>;
++		};
+ 	};
+ 
+ 	spi3:spi3@11013000 {
+@@ -4296,6 +4312,18 @@ defined(CONFIG_MTK_CAM_SECURITY_SUPPORT)
+ 			output-low;
+ 		};
+ 	};
++
++	spi2_pins: spi2_pins {
++		pins_cmd_dat {
++			pinmux = <PINMUX_GPIO25__FUNC_SPI2_CSB>,
++				 <PINMUX_GPIO26__FUNC_SPI2_MO>,
++				 <PINMUX_GPIO27__FUNC_SPI2_CLK>,
++				 <PINMUX_GPIO28__FUNC_SPI2_MI>;
++			slew-rate = <0>;
++			bias-disable;
++		};
++	};
++
+ };
+ 
+ #include "mediatek/mt6358.dtsi"
+diff --git a/arch/arm64/configs/vendor/mt6768_defconfig b/arch/arm64/configs/vendor/mt6768_defconfig
+index b8388792f..ef476be4b 100644
+--- a/arch/arm64/configs/vendor/mt6768_defconfig
++++ b/arch/arm64/configs/vendor/mt6768_defconfig
+@@ -368,3 +368,6 @@ CONFIG_SCHEDSTATS=y
+ # CONFIG_DEBUG_PREEMPT is not set
+ # CONFIG_DEBUG_BUGVERBOSE is not set
+ CONFIG_RCU_CPU_STALL_TIMEOUT=60
++
++CONFIG_LIGHTNESS_MAPPING_VALUE=1023
++CONFIG_TOUCHSCREEN_NT36xxx_HOSTDL_SPI=y

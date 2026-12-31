@@ -1,0 +1,348 @@
+From 29cc7b568f27e7e239dbd37f503663f9dac963f8 Mon Sep 17 00:00:00 2001
+From: Maaz Khalid <imaazkhalid@gmail.com>
+Date: Mon, 28 Dec 2026 09:43:21 +0500
+Subject: [PATCH 1/9] KE7 4.19 bring-up: scratch panic/die notifiers, ccci smem
+ fallback, led191 pinctrl fix
+
+---
+ arch/arm64/boot/dts/mediatek/mt6768.dts       |  19 ++
+ drivers/misc/mediatek/eccci/ccci_modem.c      |   9 +-
+ drivers/misc/mediatek/eccci/port/port_smem.c  |   7 +-
+ .../mediatek/flashlight/flashlights-led191.c  |   3 +
+ drivers/watchdog/mtk_wdt.c                    | 213 ++++++++++++++++++
+ 5 files changed, 247 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt6768.dts b/arch/arm64/boot/dts/mediatek/mt6768.dts
+index 0e3d04394..d16d2fcc1 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6768.dts
++++ b/arch/arm64/boot/dts/mediatek/mt6768.dts
+@@ -458,6 +458,10 @@ page_owner=on loop.max_part=7";
+ 		#size-cells = <2>;
+ 		ranges;
+ 
++		ke7_scratch_mem: ke7_scratch_memory@6e000000 {
++			reg = <0 0x6e000000 0 0x1000>;
++		};
++
+ 		ssmr_cma_mem: ssmr-reserved-cma_memory {
+ 			compatible = "shared-dma-pool";
+ 			reusable;
+@@ -3695,6 +3699,21 @@ defined(CONFIG_MTK_CAM_SECURITY_SUPPORT)
+ 		};
+ 	};
+ 
++	/* KE7: symbols required by the stock dtbo overlay fixups (stock 4.14 DT
++	 * labels these nodes; LK's ufdt_overlay_do_fixups aborts if any is
++	 * missing, leaving the kernel DTB unset and tripping bootargs.c:96). */
++	otg_iddig: otg_iddig {
++		compatible = "mediatek,usb_iddig_bi_eint";
++	};
++
++	flashlights_aw36515: flashlights_aw36515 {
++		compatible = "mediatek,flashlights_aw36515";
++	};
++
++	flashlights_ocp81375: flashlights_ocp81375 {
++		compatible = "mediatek,flashlights_ocp81375";
++	};
++
+ 	camsv1@1a050000 {
+ 		compatible = "mediatek,camsv1";
+ 		reg = <0 0x1a050000 0 0x1000>;
+diff --git a/drivers/misc/mediatek/eccci/ccci_modem.c b/drivers/misc/mediatek/eccci/ccci_modem.c
+index f4861d6d4..6c5d7f3a9 100644
+--- a/drivers/misc/mediatek/eccci/ccci_modem.c
++++ b/drivers/misc/mediatek/eccci/ccci_modem.c
+@@ -1100,11 +1100,16 @@ void ccci_md_config(struct ccci_modem *md)
+ 			(unsigned long long)bank4_phy_addr,
+ 			md_resv_smem_size);
+ 		if (bank4_phy_addr != md_resv_smem_addr) {
++			/* KE7 bring-up: no platform CMA allocator for AMMS POS
++			 * (weak amms_cma_allocate returns 0). LK already reserved
++			 * the smem region and configured ATF, so keep using the
++			 * LK-provided address instead of aborting the whole
++			 * memory layout init (which left smem pointers NULL and
++			 * crashed port_smem_init in PID 1). */
+ 			CCCI_ERROR_LOG(-1, TAG,
+-				"AMMS ret memory[0x%llx] miss sync with LK alloc[0x%llx]",
++				"AMMS ret memory[0x%llx] miss sync with LK alloc[0x%llx], continuing with LK addr",
+ 				(unsigned long long)bank4_phy_addr,
+ 				(unsigned long long)md_resv_smem_addr);
+-			return;
+ 		}
+ 	}
+ 
+diff --git a/drivers/misc/mediatek/eccci/port/port_smem.c b/drivers/misc/mediatek/eccci/port/port_smem.c
+index c2f8bad12..b5303db09 100644
+--- a/drivers/misc/mediatek/eccci/port/port_smem.c
++++ b/drivers/misc/mediatek/eccci/port/port_smem.c
+@@ -888,8 +888,11 @@ int port_smem_init(struct port_t *port)
+ {
+ 	struct ccci_smem_region *ccb_ctl =
+ 		ccci_md_get_smem_by_user_id(md_id, SMEM_USER_RAW_CCB_CTRL);
+-	smem_port->ccb_vir_addr =
+-		(struct buffer_header *)ccb_ctl->base_ap_view_vir;
++	if (ccb_ctl)
++		smem_port->ccb_vir_addr =
++			(struct buffer_header *)ccb_ctl->base_ap_view_vir;
++	else
++		smem_port->ccb_vir_addr = NULL;
+ 	smem_port->poll_save_idx = 0;
+ }
+ 	s_dl_last_w = kmalloc(sizeof(int) * ccb_configs_len, GFP_KERNEL);
+diff --git a/drivers/misc/mediatek/flashlight/flashlights-led191.c b/drivers/misc/mediatek/flashlight/flashlights-led191.c
+index c1fe02618..4da494d7b 100644
+--- a/drivers/misc/mediatek/flashlight/flashlights-led191.c
++++ b/drivers/misc/mediatek/flashlight/flashlights-led191.c
+@@ -91,6 +91,9 @@ static int led191_pinctrl_init(struct platform_device *pdev)
+ 	if (IS_ERR(led191_pinctrl)) {
+ 		pr_info("Failed to get flashlight pinctrl.\n");
+ 		ret = PTR_ERR(led191_pinctrl);
++		/* KE7 bring-up: pinctrl is optional (DT may not define states);
++		 * don't fall through to pinctrl_lookup_state() with an ERR_PTR. */
++		return ret;
+ 	}
+ 
+ 	/*  Flashlight pin initialization */
+diff --git a/drivers/watchdog/mtk_wdt.c b/drivers/watchdog/mtk_wdt.c
+index ae25cefe9..26f2d8b61 100644
+--- a/drivers/watchdog/mtk_wdt.c
++++ b/drivers/watchdog/mtk_wdt.c
+@@ -21,10 +21,19 @@
+ #include <linux/of.h>
+ #include <linux/of_device.h>
+ #include <linux/platform_device.h>
++#include <linux/kthread.h>
++#include <linux/ktime.h>
+ #include <linux/reboot.h>
+ #include <linux/reset-controller.h>
++#include <linux/timer.h>
+ #include <linux/types.h>
+ #include <linux/watchdog.h>
++#include <linux/notifier.h>
++#include <linux/sched.h>
++#include <asm/cacheflush.h>
++#include <asm/memory.h>
++#include <asm/sections.h>
++#include <linux/kdebug.h>
+ 
+ #ifdef CONFIG_MTK_RTC
+ #include <mt-plat/mtk_rtc.h>
+@@ -341,6 +350,13 @@ static int mtk_wdt_probe(struct platform_device *pdev)
+ 	const struct mtk_wdt_data *wdt_data;
+ 	int err;
+ 
++	/* KE7 bring-up: keep the watchdog driver out of the way while the port
++	 * is being validated (see ke7_boot_wdt_disable above). */
++	if (1) {
++		dev_info(dev, "ke7: MTK watchdog driver disabled for bring-up\n");
++		return -ENODEV;
++	}
++
+ 	mtk_wdt = devm_kzalloc(dev, sizeof(*mtk_wdt), GFP_KERNEL);
+ 	if (!mtk_wdt)
+ 		return -ENOMEM;
+@@ -451,6 +467,203 @@ static struct platform_driver mtk_wdt_driver = {
+ 
+ module_platform_driver(mtk_wdt_driver);
+ 
++/*
++ * KE7 bring-up: LK hands over with the TOPRGU watchdog running (bootreason=WDT
++ * loops otherwise: the 4.19 initcall sequence does not reach mtk_wdt_probe()
++ * before the ~10 s hardware timeout). Clearing WDT_MODE_EN (v16/v17) did NOT
++ * stop the resets. Instead keep the watchdog fed from early boot with a 1 s
++ * timer and give it a 30 s window; the mtk_wdt driver is kept out of the way
++ * during bring-up (see mtk_wdt_probe).
++ */
++#define KE7_TOPRGU_BASE		0x10007000
++#define KE7_WDT_STATUS_REG	0x0C
++#define KE7_WDT_INTERVAL_REG	0x10
++#define KE7_WDT_NONRST2_REG	0x24
++
++static void __iomem *ke7_wdt_base;
++static struct task_struct *ke7_wdt_task;
++extern int panic_timeout;
++
++/* Persistent scratch: fixed 4K page reserved in DTS (see ke7_scratch_memory
++ * in arch/arm64/boot/dts/mediatek/mt6768.dts). It is normal WB RAM in the
++ * linear map, reserved from the page allocator, outside the preloader/LK
++ * log_store buffer (0x7ffc0000), outside the DA load area (0x40000000+) and
++ * outside the framebuffer (0x7e9f0000+). */
++#define KE7_SCRATCH_PHYS	0x6e000000
++#define KE7_SCRATCH_SIZE	0x1000
++struct ke7_panic_info {
++	char magic[16];
++	char comm[16];
++	u32 cpu;
++	u32 pid;
++	char msg[960];
++};
++static void *ke7_scratch;
++
++static int ke7_panic_notify(struct notifier_block *nb, unsigned long event,
++			    void *ptr)
++{
++	struct ke7_panic_info info;
++	const char *msg = ptr;
++
++	if (!ke7_scratch)
++		return NOTIFY_DONE;
++	memset(&info, 0, sizeof(info));
++	strncpy(info.magic, "KE7PANIC1", sizeof(info.magic) - 1);
++	strncpy(info.comm, current->comm, sizeof(info.comm) - 1);
++	info.cpu = raw_smp_processor_id();
++	info.pid = current->pid;
++	if (msg)
++		strncpy(info.msg, msg, sizeof(info.msg) - 1);
++	memcpy(ke7_scratch, &info, sizeof(info));
++	/* make sure it is in DRAM before the delayed reset */
++	__flush_dcache_area(ke7_scratch, sizeof(info));
++	wmb();
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block ke7_panic_nb = {
++	.notifier_call = ke7_panic_notify,
++};
++
++struct ke7_die_info {
++	char magic[16];
++	char str[120];
++	u64 pc_rel;
++	u64 lr_rel;
++	u64 sp;
++	u64 fp;
++	u64 pstate;
++	u64 x0, x1, x2, x3;
++	u64 pc_raw;
++	u64 lr_raw;
++};
++
++static int ke7_die_notify(struct notifier_block *nb, unsigned long val,
++			  void *data)
++{
++	struct die_args *args = data;
++	struct ke7_die_info info;
++	struct pt_regs *regs;
++
++	if (val != DIE_OOPS || !ke7_scratch || !args || !args->regs)
++		return NOTIFY_DONE;
++	regs = args->regs;
++	memset(&info, 0, sizeof(info));
++	strncpy(info.magic, "KE7DIEREG1", sizeof(info.magic) - 1);
++	if (args->str)
++		strncpy(info.str, args->str, sizeof(info.str) - 1);
++	info.pc_rel = regs->pc - (u64)(unsigned long)_text;
++	info.lr_rel = regs->regs[30] - (u64)(unsigned long)_text;
++	info.sp = regs->sp;
++	info.fp = regs->regs[29];
++	info.pstate = regs->pstate;
++	info.x0 = regs->regs[0];
++	info.x1 = regs->regs[1];
++	info.x2 = regs->regs[2];
++	info.x3 = regs->regs[3];
++	info.pc_raw = regs->pc;
++	info.lr_raw = regs->regs[30];
++	memcpy((char *)ke7_scratch + 1024, &info, sizeof(info));
++	__flush_dcache_area((char *)ke7_scratch + 1024, sizeof(info));
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block ke7_die_nb = {
++	.notifier_call = ke7_die_notify,
++};
++
++static void ke7_scratch_boot_marker(void)
++{
++	struct ke7_panic_info info;
++	char cur[16];
++
++	if (!ke7_scratch)
++		return;
++	memcpy(cur, ke7_scratch, sizeof(cur));
++	if (!strncmp(cur, "KE7PANIC1", 9))
++		return; /* keep panic info from the previous boot */
++	memset(&info, 0, sizeof(info));
++	strncpy(info.magic, "KE7BOOTOK", sizeof(info.magic) - 1);
++	strncpy(info.comm, "early_initcall", sizeof(info.comm) - 1);
++	info.cpu = raw_smp_processor_id();
++	info.pid = current->pid;
++	strncpy(info.msg, "ke7 v26 boot marker: kernel early_initcall reached", sizeof(info.msg) - 1);
++	memcpy(ke7_scratch, &info, sizeof(info));
++	__flush_dcache_area(ke7_scratch, sizeof(info));
++	wmb();
++}
++
++static u64 ke7_wdt_ms(void)
++{
++	return ktime_get() / 1000000ULL;
++}
++
++static int ke7_wdt_thread(void *unused)
++{
++	int n = 0;
++
++	while (!kthread_should_stop()) {
++		u32 mode = readl(ke7_wdt_base + WDT_MODE);
++		u32 len = readl(ke7_wdt_base + WDT_LENGTH);
++		u32 st = readl(ke7_wdt_base + KE7_WDT_STATUS_REG);
++
++		if (n < 30 || (n % 5) == 0)
++			pr_info("ke7_wdt: hb %d t=%llums mode=0x%x len=0x%x sta=0x%x\n",
++				n, ke7_wdt_ms(), mode, len, st);
++		n++;
++		msleep(100);
++	}
++	return 0;
++}
++
++/* v23: heartbeat every 100ms, default panic_timeout (auto reset after panic) */
++static int __init ke7_boot_wdt_disable(void)
++{
++	struct device_node *np = of_find_node_by_path("/firmware/android");
++	const char *cm = np ? of_get_property(np, "compatible", NULL) : NULL;
++	const char *md = np ? of_get_property(np, "mode", NULL) : NULL;
++	u32 mode0, mode1, len0, sta0, nr2;
++
++	ke7_wdt_base = ioremap(KE7_TOPRGU_BASE, 0x1000);
++	if (!ke7_wdt_base) {
++		pr_err("ke7_wdt: ioremap failed\n");
++		return 0;
++	}
++	mode0 = readl(ke7_wdt_base + WDT_MODE);
++	len0 = readl(ke7_wdt_base + WDT_LENGTH);
++	sta0 = readl(ke7_wdt_base + KE7_WDT_STATUS_REG);
++	nr2 = readl(ke7_wdt_base + KE7_WDT_NONRST2_REG);
++	writel((mode0 & ~WDT_MODE_EN) | WDT_MODE_KEY, ke7_wdt_base + WDT_MODE);
++	mode1 = readl(ke7_wdt_base + WDT_MODE);
++	pr_info("ke7_wdt: early t=%llums disable WDT mode 0x%x -> 0x%x len=0x%x sta=0x%x nr2=0x%x fw=%s mode=%s panic_timeout=%d\n",
++		ke7_wdt_ms(), mode0, mode1, len0, sta0, nr2,
++		cm ? cm : "(none)", md ? md : "(none)", panic_timeout);
++	ke7_scratch = phys_to_virt(KE7_SCRATCH_PHYS);
++	ke7_scratch_boot_marker();
++	pr_info("ke7_wdt: scratch va=%llx pa=%llx\n",
++		(unsigned long long)(uintptr_t)ke7_scratch,
++		(unsigned long long)KE7_SCRATCH_PHYS);
++	atomic_notifier_chain_register(&panic_notifier_list, &ke7_panic_nb);
++	register_die_notifier(&ke7_die_nb);
++	ke7_wdt_task = kthread_run(ke7_wdt_thread, NULL, "ke7_wdt_hb");
++	if (IS_ERR(ke7_wdt_task))
++		pr_err("ke7_wdt: kthread_run failed %ld\n", PTR_ERR(ke7_wdt_task));
++	return 0;
++}
++early_initcall(ke7_boot_wdt_disable);
++
++static int __init ke7_wdt_late_report(void)
++{
++	pr_info("ke7_wdt: late_initcall t=%llums mode=0x%x len=0x%x sta=0x%x\n",
++		ke7_wdt_ms(),
++		ke7_wdt_base ? readl(ke7_wdt_base + WDT_MODE) : 0,
++		ke7_wdt_base ? readl(ke7_wdt_base + WDT_LENGTH) : 0,
++		ke7_wdt_base ? readl(ke7_wdt_base + KE7_WDT_STATUS_REG) : 0);
++	return 0;
++}
++late_initcall(ke7_wdt_late_report);
++
+ module_param(timeout, uint, 0);
+ MODULE_PARM_DESC(timeout, "Watchdog heartbeat in seconds");
+ 

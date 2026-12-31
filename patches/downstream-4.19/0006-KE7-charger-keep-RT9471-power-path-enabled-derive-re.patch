@@ -1,0 +1,82 @@
+From 3a9c9f8b927490f962a0d63190d5cc76dddaa1f5 Mon Sep 17 00:00:00 2001
+From: Maaz Khalid <imaazkhalid@gmail.com>
+Date: Wed, 30 Dec 2026 11:38:57 +0500
+Subject: [PATCH 6/9] KE7 charger: keep RT9471 power path enabled; derive real
+ battery status (v95)
+
+---
+ .../supply/mediatek/battery/mtk_battery.c     | 23 ++++++++++++++++---
+ .../supply/mediatek/charger/mtk_charger.c     | 12 +++++-----
+ 2 files changed, 26 insertions(+), 9 deletions(-)
+
+diff --git a/drivers/power/supply/mediatek/battery/mtk_battery.c b/drivers/power/supply/mediatek/battery/mtk_battery.c
+index 5271fd828..80059a6af 100644
+--- a/drivers/power/supply/mediatek/battery/mtk_battery.c
++++ b/drivers/power/supply/mediatek/battery/mtk_battery.c
+@@ -606,9 +606,6 @@ static int battery_get_property(struct power_supply *psy,
+ 		input_suspend = charger_manager_is_input_suspend();
+ 		if (input_suspend)
+ 			val->intval = POWER_SUPPLY_STATUS_DISCHARGING;
+-		else if (val->intval == POWER_SUPPLY_STATUS_DISCHARGING &&
+-			 upmu_get_rgs_chrdet())
+-			val->intval = POWER_SUPPLY_STATUS_CHARGING;
+ 		break;
+ 	case POWER_SUPPLY_PROP_HEALTH:
+ 		val->intval = data->BAT_HEALTH;/* do not change before*/
+@@ -860,6 +857,7 @@ void battery_update(struct battery_data *bat_data)
+ 	static struct charger_device *primary_charger;
+ 	struct power_supply *bat_psy = bat_data->psy;
+ 	bool chg_done = false;
++	bool pp_en = false, chg_en = false;
+ 
+ 	if (!primary_charger) {
+ 		pr_err("primary_charger is NULL\n");
+@@ -867,6 +865,25 @@ void battery_update(struct battery_data *bat_data)
+ 	}
+ 	charger_dev_is_charging_done(primary_charger, &chg_done);
+ 
++	/* KE7 4.19: the charger notifier can be missed when booting with VBUS
++	 * already present (the PMIC charger IRQ is edge-triggered), leaving
++	 * BAT_STATUS stuck at DISCHARGING while the RT9471 is charging. Derive
++	 * the real state from VBUS + power path (HZ bit) + CHG_EN. */
++	if (!upmu_get_rgs_chrdet()) {
++		if (bat_data->BAT_STATUS == POWER_SUPPLY_STATUS_CHARGING ||
++		    bat_data->BAT_STATUS == POWER_SUPPLY_STATUS_NOT_CHARGING ||
++		    bat_data->BAT_STATUS == POWER_SUPPLY_STATUS_FULL)
++			bat_data->BAT_STATUS = POWER_SUPPLY_STATUS_DISCHARGING;
++	} else if (primary_charger &&
++		   charger_dev_is_powerpath_enabled(primary_charger, &pp_en) == 0 &&
++		   pp_en &&
++		   charger_dev_is_enabled(primary_charger, &chg_en) == 0 &&
++		   chg_en) {
++		bat_data->BAT_STATUS = POWER_SUPPLY_STATUS_CHARGING;
++	} else if (bat_data->BAT_STATUS == POWER_SUPPLY_STATUS_CHARGING) {
++		bat_data->BAT_STATUS = POWER_SUPPLY_STATUS_NOT_CHARGING;
++	}
++
+ 	bat_data->BAT_TECHNOLOGY = POWER_SUPPLY_TECHNOLOGY_LIPO;
+ 	bat_data->BAT_HEALTH = POWER_SUPPLY_HEALTH_GOOD;
+ 	bat_data->BAT_PRESENT = 1;
+diff --git a/drivers/power/supply/mediatek/charger/mtk_charger.c b/drivers/power/supply/mediatek/charger/mtk_charger.c
+index 3693dc21e..6515ad721 100644
+--- a/drivers/power/supply/mediatek/charger/mtk_charger.c
++++ b/drivers/power/supply/mediatek/charger/mtk_charger.c
+@@ -4360,12 +4360,12 @@ static int mtk_charger_probe(struct platform_device *pdev)
+ 		chr_err("%s: get power supply failed\n", __func__);
+ 	}
+ 
+-	if (info->chg1_consumer != NULL &&
+-	    boot_mode != KERNEL_POWER_OFF_CHARGING_BOOT &&
+-	    boot_mode != LOW_POWER_OFF_CHARGING_BOOT)
+-		charger_manager_force_disable_power_path(
+-			info->chg1_consumer, MAIN_CHARGER, true);
+-
++	/* KE7 4.19: do not force-disable the charger power path (RT9471 HZ bit)
++	 * on normal boots. With the RT9471 on this board the forced disable puts
++	 * the chip into HZ/sleep (IC_STAT=hz/sleep, VBUSGD=0, no charging) and
++	 * nothing ever re-enables it, so Android ran off the battery even while
++	 * plugged in. Leave the power path enabled so charging works whenever
++	 * VBUS is present. */
+ 	info->init_done = true;
+ 	_wake_up_charger(info);
+ 

@@ -57,10 +57,10 @@ Legend: ✅ works · 🚧 actively worked on · ⬜ not started
 
 ---
 
-## Android 16 on downstream 4.19 (current, 2026-12-30)
+## Android 16 on downstream 4.19 (current, 2026-12-31)
 
 The phone currently runs **PixelOS 16.2 (Android 16, SDK 36)** on a ported
-**4.19.325 downstream kernel** (`v110`) with Magisk 31.1, Google apps and
+**4.19.325 downstream kernel** (`v113`) with Magisk 31.1, Google apps and
 hardware bring-up in progress. Highlights:
 
 - **Smoothness:** printk/UART flood fix, PHH SF backpressure off, blur off,
@@ -74,13 +74,23 @@ hardware bring-up in progress. Highlights:
   audio amp, dual-channel OCP81375 front/rear flashlight/torch (+ KE7 Torch
   app), top-left cutout/SystemUI at
   density 272, LK orange-warning patch.
-- **Known open items:** physical SIM/cellular, front camera lit-scene quality/
-  orientation and extra sub-sensors, GCam, Bluetooth stack `0xc5a`, optional
-  HWC wallpaper CLIENT fix, LIGHT sensor, GPS/FM field tests.
+- **Dual physical SIMs working (2026-12-31):** Ufone in slot 0 and Zong in
+  slot 1 both register LTE `IN_SERVICE`; mobile data brings up `ccmni0` and a
+  CELLULAR network; stable across reboots and airplane toggle. Vendor China
+  Unicom vSIM is disabled by `ke7_novsim` without shrinking the 3-modem layout.
+  Real calls/SMS/VoLTE field test still open.
+- **Checkpoint & sources:** full working snapshot in
+  `backup/checkpoint-pixelos16-2-v113-20261231/` on the external drive
+  ([checkpoint guide](docs/checkpoint.md)); 4.19 kernel changes published as
+  [`patches/downstream-4.19/`](patches/downstream-4.19) + exact config
+  ([build guide](docs/ke7-4.19-source.md)).
+- **Known open items:** front camera lit-scene quality/orientation and extra
+  sub-sensors, GCam, Bluetooth stack `0xc5a`, optional HWC wallpaper CLIENT
+  fix, LIGHT sensor, GPS/FM field tests, real calls/SMS/VoLTE test.
 
 Full timeline, register facts and dead ends:
 **[`docs/ke7-4.19-bringup-journal.md`](docs/ke7-4.19-bringup-journal.md)**
-(§3.10–3.18) and **[`MEMORY.md`](MEMORY.md)** §24.
+(§3.10–3.20) and **[`MEMORY.md`](MEMORY.md)** §24.
 
 ## Android / GSI fixes (2026-12-28)
 
@@ -100,13 +110,15 @@ The Android side got a major smoothness fix and some hardware-behavior notes:
   sliders cannot change amplitude with the HIDL 1.0 vendor vibrator HAL.
 - **[Opaque notification/Quick Settings shade](docs/ke7-qs-transparency.md)** —
   `settings put system qs_transparency 100` (DerpFest shade opacity).
-- **[Working checkpoint & restore](docs/checkpoint.md)** — full snapshot of the
-  DerpFest 14 GSI state (boot/super/userdata/NV + vibration/opaque-shade tweaks +
-  restore scripts) on the external drive.
+- **[Working checkpoints & restore](docs/checkpoint.md)** — full snapshots on the
+  external drive: current **PixelOS 16.2 + v113** state
+  (`backup/checkpoint-pixelos16-2-v113-20261231/`) and the older DerpFest 14 GSI
+  state (`backup/checkpoint-gsi-derpfest14-smooth-20261228/`), with restore scripts.
 - **[The mystery "China Unicom" SIM](docs/ke7-vsim.md)** — it is a MediaTek/Transsion
   virtual SIM (vSIM) on a third logical slot, not an eUICC eSIM. The first disable
-  attempt (modem count 3→2) caused a delayed SystemUI crash and was reverted; safe
-  disable is still open.
+  attempt (modem count 3→2) caused a delayed SystemUI crash; resolved by keeping
+  `tsts` and disabling only external/vSIM props (`ke7_novsim`), with two physical
+  SIMs now verified working.
 - **[PHH Transsion "Enable DT2W"](docs/ke7-dt2w.md)** — toggles the Novatek touch
   gesture node only; unrelated to display smoothness and not the cause of the
   SystemUI crash.
@@ -207,8 +219,8 @@ docs/                 curated documentation (start here)
   ├── upstream-strategy.md  future-kernel maintenance plan
   ├── legal.md        ownership, IMEI law, firmware copyright
   └── reference/      raw research logs & inventories (deep detail)
-patches/              our kernel + U-Boot changes, apply-ready
-configs/              exact kernel and U-Boot .config files
+patches/              our kernel + U-Boot changes (mainline + 4.19 Android), apply-ready
+configs/              exact kernel and U-Boot .config files (incl. 4.19 v113)
 dts/                  stock (decompiled), mainline and porting device trees
 hardware/             partition table + dumps, with regeneration script
 tools/                flashing, backup, hardware extraction, META, VM automation

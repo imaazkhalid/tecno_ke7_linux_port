@@ -146,7 +146,7 @@ driver. i2c addresses must be recovered from the SCP firmware.
 | Sub sensor | i2c-4 `0x2d` (`camera_sub`) |
 | Sub sensor 2 | i2c-7 `0x16` (`camera_sub_two`) |
 | EEPROMs | main `0x50` (i2c-2), sub `0x52` (i2c-4) |
-| Flash | **AW36515** at **i2c-6 `0x63`** (`strobe_main`), HWEN GPIO 169 |
+| Flash | **OCP81375-compatible dual-channel** at **i2c-6 `0x63`** (`strobe_main`), HWEN GPIO 169, DEVICE_ID 0x0C = 0x3a; ch0 = rear/LED2, ch1 = front/LED1 (stock 4.14/4.19 `flashlights-ocp81375.c`; **not** AW36515) |
 | Mainline | ❌ no `s5k3p9` driver; `gc02m1`/`ov02b10` not upstream either (nearest: `ov02a10`, `ov02c10`) |
 | State | ⬜ drivers needed; start with the main sensor (16 MP is the one users care about) |
 
@@ -164,9 +164,10 @@ driver. i2c addresses must be recovered from the SCP firmware.
 | Item | Value |
 |---|---|
 | Link | CCCI / CLDMA, MD `md1img` |
-| Driver | [`../cellular-port/`](../cellular-port), ported to 6.18 |
-| Blocker | MD EINT clock gating — U-Boot fix built, **not flashed** |
-| State | 🚧 |
+| Driver | [`../cellular-port/`](../cellular-port), ported to 6.18; Android uses vendor RIL + 4.19 CCCI |
+| Blocker | Mainline CCCI: MD EINT clock gating — U-Boot fix built, **not flashed** |
+| Android state | ✅ Dual physical SIMs verified on PixelOS 16.2 + 4.19 v113 (Ufone slot 0, Zong slot 1, LTE + mobile data); vendor vSIM disabled by `ke7_novsim`; calls/SMS/VoLTE field test open (journal §3.20) |
+| Mainline state | 🚧 |
 
 ---
 

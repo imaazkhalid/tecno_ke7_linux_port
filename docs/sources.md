@@ -45,6 +45,21 @@ The **modem firmware source** (the `TK_MD_BASIC_MOLY…` tree, `mcu/pcore/...`) 
 proprietary and is **not** redistributed here. Our driver port lives in
 [`../cellular-port/`](../cellular-port) and is GPL-2.0.
 
+### Android 4.19.325 downstream kernel (PixelOS 16.2)
+
+The currently flashed Android kernel is built from the public LineageOS MT6768
+tree plus our 9-patch series (GPL-2.0):
+
+| Item | Location |
+|---|---|
+| Base repository | `https://github.com/LineageOS/android_kernel_xiaomi_mt6768`, branch `lineage-24.0`, base commit `9aa3fdfd82e94fcf7ed8fc5a8458e44dd9c479a4` |
+| Our patch series | [`../patches/downstream-4.19/`](../patches/downstream-4.19) (9 patches, ~1.5 MB) |
+| Exact build config | [`../configs/ke7-4.19-clang.config`](../configs/ke7-4.19-clang.config) |
+| Build/pack guide | [ke7-4.19-source.md](ke7-4.19-source.md) |
+
+Firmware, stock blobs, camera calibration, SIM/IMEI state and checkpoints are
+not published; only our patches and configuration are.
+
 ## 4. Windows vendor tools
 
 | Tool | Where it comes from |
@@ -64,6 +79,8 @@ The one-byte TEE bypass and the correct `SN_Setup.ini` are documented in
 | Project | Role |
 |---|---|
 | **Linux kernel** (`git.kernel.org`) | mainline 6.18; our changes are in [`../patches/linux/`](../patches/linux) |
+| **LineageOS MT6768 4.19 kernel** (`github.com/LineageOS/android_kernel_xiaomi_mt6768`) | Android 16 PixelOS 16.2 kernel base; our changes are in [`../patches/downstream-4.19/`](../patches/downstream-4.19) |
+| **PixelOS GSI** (`github.com/Doze-off/PixelOS_GSI_treble`) | Android 16/17 GSI used on the phone (images not redistributed; see [`../roms/README.md`](../roms/README.md)) |
 | **U-Boot** (`source.denx.de/u-boot/u-boot`) | UEFI payload; our changes in [`../patches/u-boot/`](../patches/u-boot) |
 | **Arch Linux ARM** (`archlinuxarm.org`) | aarch64 rootfs |
 | **GNOME / Phosh / Phoc** | mobile shell |

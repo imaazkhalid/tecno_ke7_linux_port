@@ -1,16 +1,18 @@
-# Working Android/GSI checkpoint — backup & restore
+# Working Android checkpoints — backup & restore
 
-A full snapshot of the known-good DerpFest 14 GSI state (Magisk 31.1 + UI
-smoothness fix + Wi-Fi NVRAM fix + stronger vibration DTBO + opaque notification/QS
-shade + current user settings/apps) is kept on the external drive:
+Two verified checkpoints are kept on the external drive (gitignored; **never
+publish** — they contain device-unique telephony data, saved accounts/keys and
+possibly Wi-Fi credentials):
 
-```
-backup/checkpoint-gsi-derpfest14-smooth-20261228/
-```
+| Checkpoint | State | Path |
+|---|---|---|
+| **Current** (2026-12-31) | **PixelOS 16.2 (Android 16 QSSI, SDK 36) + 4.19.325 v113 kernel + Magisk 31.1 + two physical SIMs working** | `backup/checkpoint-pixelos16-2-v113-20261231/` |
+| Older (2026-12-28) | DerpFest 14 QPR1 GSI on stock 4.14 kernel + Magisk 31.1 + smooth/Wi-Fi/vibration fixes | `backup/checkpoint-gsi-derpfest14-smooth-20261228/` |
 
-This directory is **not** in git (ignored); only the tools and this guide are.
+`tools/restore-checkpoint.sh` now defaults to the current PixelOS 16.2 v113
+checkpoint; pass the older directory explicitly to restore DerpFest 14.
 
-## What is in the checkpoint
+## What is in each checkpoint
 
 | Path | Contents |
 |---|---|
@@ -20,25 +22,70 @@ This directory is **not** in git (ignored); only the tools and this guide are.
 | `gpt/gpt_primary.img`, `gpt_backup.img` | GPT header/table copies |
 | `meta/` | getprop, packages, global/secure/system settings, Magisk module state, crash log tail, partition table/mounts, chunk stats (`*.chunks.info.txt`, per-chunk CRC32 verified), device partition SHA-256 |
 | `MANIFEST.sha256` | SHA-256 of every file in the checkpoint |
-| `RESTORE.md` | copy of this guide |
+| `RESTORE.md` | copy of this guide (from backup time) |
 | `tools/` | copy of `ke7_sparse_tool.arm64`, source, `ke7_checkpoint_chunks.py`, `ke7-vibrate-boost.py` |
-
-Measured size and chunk statistics (2026-12-28):
-
-```
-Total directory: 9.5 GiB (raw/ 1.8 GiB, chunks/ 7.7 GiB)
-- chunks/super.chunks.gz: 2,676,958,505 bytes compressed
-  total=5242880000 chunks=4917 nonzero_bytes=5155848192 nonzero_MiB=4917.0 crc_ok=True
-- chunks/userdata.chunks.gz: 5,517,520,577 bytes compressed (refreshed 13:44:36)
-  total=55395188736 chunks=7684 nonzero_bytes=8057257984 nonzero_MiB=7684.0 crc_ok=True
-- MANIFEST.sha256: regenerated after the final userdata/dtbo/metadata updates; `sha256sum -c` OK
-```
 
 Chunk stream format (after gzip): repeated records
 `u64 offset, u32 length, u32 crc32, data[length]`; `length=0` terminates with
 `offset=total size`. All-zero 1 MiB chunks are omitted (record offsets can jump).
 `ke7_checkpoint_chunks.py` converts a chunk stream into a standard Android sparse
 image (`*.simg`, DONT_CARE holes) that `fastboot`/fastbootd expands.
+
+## Current checkpoint — PixelOS 16.2 + v113 (2026-12-31)
+
+Path: `backup/checkpoint-pixelos16-2-v113-20261231/`
+
+Contains the working phone state used daily:
+
+- **Android:** PixelOS 16.2 GSI, Android 16 QPR2, build `BP4A.251205.006`
+  (SDK 36, security patch 2026-06-01), Google apps installed.
+- **Kernel:** 4.19.325 downstream v113 (`#122`,
+  `4.19.325-cip136-st20-gf32a64add4ca-dirty`, source commit `df0021441`;
+  see [ke7-4.19-source.md](ke7-4.19-source.md)), boot image
+  `boot-4.19-clang-v113-dualflash.img` (payload 9,947,693 B < 10 MB).
+- **Root:** Magisk 31.1 (`/debug_ramdisk/su`), modules active:
+  `ke7_419_conn`, `ke7_419_fg`, `ke7_camera` (with `imgsensor.ko`),
+  `ke7_smooth_fix` (printk + SF backpressure/blur off + GED KPI),
+  `ke7_wifi_mac`, `ke7_bootanim`, `ke7_novsim` (vSIM disabled),
+  `ke7_cutout`, `ke7_sysui`; `ke7_419_logd` disabled.
+- **Display:** density **272**, left-only cutout/SystemUI RRO, animation scales
+  as set in the saved settings DB (0.5×); smoothness/touch GPU boost active.
+- **Flashlight/camera:** dual-channel OCP81375 driver (rear/front independent
+  + both); KE7 Torch app (`org.ke7.torch`) installed; cameras Aperture + Google
+  apps; `imgsensor.ko` loaded.
+- **Cellular:** physical Ufone SIM in slot 0 and Zong SIM in slot 1, both
+  `IN_SERVICE` LTE; vendor China Unicom vSIM disabled (`ke7_novsim`, 3-modem
+  `tsts` layout); stale inactive subscription id=1 remains harmless.
+  `mobile_data=0` (data toggle left off as found); default data/SMS sub = 3.
+- **Local-only / private:** SIM subscription DB (ICCID/IMSI), accounts, saved
+  Wi-Fi networks/keys, app data, device-specific calibration/NV partitions.
+  **Never commit or upload any checkpoint file.**
+
+Measured size and chunk statistics (2026-12-31):
+
+```
+<!--NEW_STATS-->
+```
+
+## Older checkpoint — DerpFest 14 GSI (2026-12-28)
+
+Path: `backup/checkpoint-gsi-derpfest14-smooth-20261228/` (9.5 GiB).
+
+Known-good Android 14 QPR1 GSI (`UQ1A.240205.004`) on stock 4.14.141+ kernel
+with Magisk 31.1, `ke7_smooth_fix` (printk), `ke7_wifi_mac`, stronger vibration
+DTBO, opaque QS shade, DT2W, and China Unicom vSIM present on slot 2 (before
+`ke7_novsim` existed). Useful rollback for stock-kernel/GSI experiments.
+
+Measured statistics (2026-12-28):
+
+```
+Total directory: 9.5 GiB (raw/ 1.8 GiB, chunks/ 7.7 GiB)
+- chunks/super.chunks.gz: 2,676,958,505 bytes compressed
+  total=5242880000 chunks=4917 nonzero_bytes=5155848192 nonzero_MiB=4917.0 crc_ok=True
+- chunks/userdata.chunks.gz: 5,517,520,577 bytes compressed
+  total=55395188736 chunks=7684 nonzero_bytes=8057257984 nonzero_MiB=7684.0 crc_ok=True
+- MANIFEST.sha256: 68 files, `sha256sum -c` OK
+```
 
 ## Restore the exact state
 
@@ -51,7 +98,9 @@ cannot reach fastboot at all, see the BROM/DA fallback below.
 ```bash
 cd /run/media/mk/Backup/Documents/tecno_ke7_linux_port
 ./tools/restore-checkpoint.sh
-# or: ./tools/restore-checkpoint.sh backup/checkpoint-gsi-derpfest14-smooth-20261228
+# current checkpoint = backup/checkpoint-pixelos16-2-v113-20261231
+# older DerpFest 14:
+./tools/restore-checkpoint.sh backup/checkpoint-gsi-derpfest14-smooth-20261228
 ```
 
 The script:
@@ -65,13 +114,13 @@ The script:
 4. Reboots to **fastbootd** (`fastboot reboot fastboot`, `is-userspace: yes`) and
    flashes `super.simg` then `userdata.simg` (fastboot splits sparse images to the
    256 MB `max-download-size`).
-5. Reboots, waits for `sys.boot_completed=1`, and checks build, `printk=1 4 1 7`,
-   `macwifi`/`wlan0` MAC, `gsm.sim.state`, DT2W, `qs_transparency`, PMIC vibrator
-   voltage (`Reg[0x1e44]=0xd00`), SystemUI running, active modem count = 3.
+5. Reboots, waits for `sys.boot_completed=1`, and prints build/kernel, density,
+   `printk`, `macwifi`/`wlan0` MAC, SIM state/operators, phone type, DT2W, QS
+   transparency, PMIC vibrator voltage, SystemUI running, active modem count.
 
-### Restore validation status (2026-12-28)
+### Restore validation status (2026-12-31)
 
-Tested on device:
+Tested previously on device:
 
 - Chunk-stream dump/restore roundtrip of `ke7_sparse_tool` on `dtbo`/`boot`
   matched CRC32 and SHA-256; `ke7_checkpoint_chunks.py` roundtrip matched
@@ -83,11 +132,14 @@ Tested on device:
   That is why small boot-chain partitions are flashed in LK fastboot instead.
 - fastbootd reports `partition-size` for `boot`, `super`, `userdata`, `metadata`,
   `misc`; `fastboot flash boot` with an Android sparse image was verified.
-- `restore-checkpoint.sh` syntax checked; the end-to-end `super` + `userdata`
-  fastbootd flash has **not** been executed yet (fastboot 37 splits sparse images
-  automatically and the same path was used by the earlier stock-super restore
-  plan). `tools/brom-restore-checkpoint.py` is only `py_compile`-checked, **not**
-  run on a device.
+- New checkpoint (PixelOS 16.2 v113): raw partitions dumped, `super` and
+  `userdata` chunk streams verified with per-chunk CRC32, `MANIFEST.sha256`
+  verified. A full `restore-checkpoint.sh` end-to-end flash of `super` +
+  `userdata` has **not** been executed yet on this new checkpoint; the same
+  restore path was only partially tested before (see above). Verify carefully
+  before relying on it; the old DerpFest checkpoint remains a tested fallback.
+- `tools/brom-restore-checkpoint.py` is only `py_compile`-checked, **not** run
+  on a device.
 
 Notes:
 - `userdata.img` is ~55 GB raw, but only non-zero chunks are stored/flashed.
@@ -96,10 +148,13 @@ Notes:
   erase `userdata`/`super` in fastbootd before flashing, or run `fastboot -w`
   only if you do not need the saved data.
 - The `userdata` snapshot was taken live on the running phone (`sync` first;
-  apps were not force-stopped), so it is crash-consistent for F2FS. It was
-  refreshed after the vibration/opaque-shade changes.
+  apps were not force-stopped), so it is crash-consistent for F2FS.
 - The restore set does not write `lk`/`lk2`/`preloader`/NV partitions by default
-  (their raw copies exist in `raw/` for emergency use).
+  (their raw copies exist in `raw/` for emergency use). Restoring the current
+  checkpoint does not overwrite `lk`/`lk2`; it assumes the already-patched
+  LK (orange-warning strings blanked, `tools/patch-lk-orange.py`) is on the
+  phone. The checkpoint's `raw/lk.img` / `raw/lk2.img` contain that patched LK
+  if you need to reapply it manually.
 - If the phone cannot boot far enough to reach fastbootd, use LK fastboot or the
   BROM/DA fallback below.
 
@@ -109,7 +164,7 @@ Use mtkclient's venv and our sparse-aware offline restore:
 
 ```bash
 ./mtk-venv/bin/python tools/brom-restore-checkpoint.py \
-  backup/checkpoint-gsi-derpfest14-smooth-20261228
+  backup/checkpoint-pixelos16-2-v113-20261231
 ./tools/brom-reboot-normal.sh
 ```
 
@@ -123,19 +178,21 @@ If the phone is powered off/hung and the BROM listener must catch it, follow the
 usual workflow in MEMORY.md §3.5: arm a polling BROM listener first, then press
 Power briefly.
 
-## Boot-chain sanity values (current state)
+## Boot-chain sanity values (current v113 checkpoint)
 
-- Android: DerpFest 14 QPR1 GSI (`UQ1A.240205.004`, Android 14), stock vendor
-  `TECNO/KE7-GL/TECNO-KE7:10/QP1A.190711.020/220729V398`, kernel `4.14.141+`.
-- Root: Magisk `31.1:MAGISK:R`.
-- Modules: `ke7_smooth_fix` (`/proc/sys/kernel/printk` → `1 4 1 7`),
-  `ke7_wifi_mac` + `/data/vendor/macwifi` → `02:4b:65:37:00:01`.
-- DT2W: `persist.sys.phh.transsion.dt2w=2`.
-- Vibration boost: patched `dtbo` in `raw/dtbo.img`
-  (`sha256 89a3c1c3...`; stock `3e84168c...`): `vib_timer=45 ms`, `vib_vol=3.3 V`;
-  PMIC `Reg[0x1e44]=0xd00`. Details: `docs/ke7-vibration-strength.md`.
-- Notification/QS shade: `settings get system qs_transparency` = `100` (opaque).
-- Modems: 3 logical slots (2 physical absent, slot 2 = China Unicom vSIM).
-- `boot` = Magisk-patched stock 4.14 kernel (sha256
-  `57d9aae6...`, in `meta/device_partition_sha256.txt` and MANIFEST).
-- Checkpoint archive size ≈ 9.5 GiB on the external drive.
+- Android: PixelOS 16.2 QSSI, Android 16 QPR2, `BP4A.251205.006`, SDK 36,
+  security patch 2026-06-01.
+- Kernel: `4.19.325-cip136-st20-gf32a64add4ca-dirty #122`, source commit
+  `df0021441`, boot payload 9,947,693 B (< 10,000,000 B LK limit).
+- Root: Magisk `31.1`, modules list as above; `ke7_419_logd` disabled.
+- Density: 272; cutout/SystemUI RRO left-only.
+- SIMs: `LOADED,LOADED,ABSENT`; operators UFONE (slot 0) + Zong (slot 1);
+  both `IN_SERVICE` LTE; `persist.radio.multisim.config=tsts`;
+  `ro.vendor.mtk_external_sim_support=0` / `only_slots=0` /
+  `persist_vsim_disabled=1` via `ke7_novsim`.
+- `printk`: `1 4 1 7`; `debug.sf.enable_gl_backpressure=0` /
+  `debug.sf.enable_hwc_backpressure=0`; `persist.sys.phh.mtk_ged_kpi=1`;
+  `persist.sysui.disableBlur=1`; `persist.sys.phh.enable_sf_*_backpressure=0`.
+- Flashlight: OCP81375 dual-channel, logical devices rear(ch0)/front(ch1),
+  registered `flashlights-ocp81375 0 0 0` and `1 0 0`.
+- Checkpoint archive size: see measured stats above.

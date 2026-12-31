@@ -8,11 +8,15 @@ One-page operational memory. Detailed narrative lives in `docs/`; this file is t
 An uncommitted note is lost work. Permanent facts (tool paths, partitions, USB IDs,
 hard rules) belong in `/home/mk/AGENTS.md` §3 instead, which is loaded every session.
 
-**Last updated:** 2026-12-30 — PixelOS 16.2 (Android 16, SDK 36) running on
+**Last updated:** 2026-12-31 — PixelOS 16.2 (Android 16, SDK 36) running on
 4.19.325 downstream kernel v113: CPU DVFS fixed, GED KPI enabled, touch GPU
 boost user-verified smooth, blur/backpressure off, cutout/SystemUI fixed at
-density 272, back/front cameras stream, dual-channel OCP81375 front/rear flashlight + KE7 Torch app fixed;
-see §24.14–24.15 and `docs/ke7-4.19-bringup-journal.md`.
+density 272, back/front cameras stream, dual-channel OCP81375 front/rear
+flashlight + KE7 Torch app fixed, **physical SIMs working** (Ufone slot 0 +
+Zong slot 1, LTE + mobile data verified), checkpoint
+`backup/checkpoint-pixelos16-2-v113-20261231/` created, 4.19 kernel source
+published as patch series + config; see §24.14–24.16 and
+`docs/ke7-4.19-bringup-journal.md`.
 (Earlier: workspace consolidation §22, §16-21 fixes/checkpoint.)
 
 
@@ -28,10 +32,12 @@ see §24.14–24.15 and `docs/ke7-4.19-bringup-journal.md`.
 
 ## 1. Current state
 
-> **2026-12-30:** phone runs **PixelOS 16.2** (Android 16, SDK 36) with
-> **4.19.325 v113** (`flash_images/boot-4.19-clang-v113-dualflash.img`)
-> and Magisk 31.1; stock fallback remains `flash_images/boot_magisk31.img`.
-> See §24.14–24.15. The table below is the 2026-10-31 retail/Linux-port snapshot.
+> **2026-12-31:** phone runs **PixelOS 16.2** (Android 16, SDK 36) with
+> **4.19.325 v113** (`flash_images/boot-4.19-clang-v113-dualflash.img`),
+> Magisk 31.1, and two working physical SIMs (Ufone slot 0, Zong slot 1);
+> checkpoint `backup/checkpoint-pixelos16-2-v113-20261231/`; stock fallback
+> remains `flash_images/boot_magisk31.img`. See §24.14–24.16.
+> The table below is the 2026-10-31 retail/Linux-port snapshot.
 
 | Item | Value |
 |---|---|
@@ -2082,7 +2088,9 @@ User paused work to turn off laptop and travel. Resume from this state.
   **Superseded in v113.**
 - **v113 (current):** `flash_images/boot-4.19-clang-v113-dualflash.img`
   (boot 10,917,888 B; `Image.gz-dtb` payload **9,947,693 B** <10 MB; kernel
-  `#122` `4.19.325-cip136-st20-g1d779e07ff25-dirty`). Replaced AW36515 driver
+  `#122` `4.19.325-cip136-st20-gf32a64add4ca-dirty`; expected — built from
+  commit f32a64add + uncommitted v113 changes before commit df0021441).
+  Replaced AW36515 driver
   with Transsion dual-channel `flashlights-ocp81375.c` (ID check 0x3a, GPIO169
   pinctrl, workers/timers, two current tables, sysfs
   `/sys/class/torch/torch/torch_level` and
@@ -2102,3 +2110,42 @@ User paused work to turn off laptop and travel. Resume from this state.
 - Note: future clean kernel build changes release string; rebuild/reinstall
   `imgsensor.ko` with boot image. Earlier v110 smoothness/cutout/LK state
   remains as in §24.14.
+
+### 24.16 Physical SIMs working (Ufone slot 0, Zong slot 1) + PixelOS 16.2 v113 checkpoint (2026-12-31)
+
+- **Physical SIMs inserted:** slot 0 Ufone, slot 1 Zong. `ke7_novsim` keeps
+  slot 2 disabled; `gsm.sim.state=LOADED,LOADED,ABSENT`,
+  `gsm.operator.alpha=UFONE,Zong,`, `gsm.network.type=LTE,LTE,Unknown`.
+  Active subscriptions: id=3 Ufone (slot 0), id=2 Zong (slot 1); stale inactive
+  vSIM id=1 (`simSlotIndex=-1`) remains but is harmless. Default data/SMS sub 3,
+  default voice sub -1.
+- **Verified:** both `Phone0`/`Phone1` `IN_SERVICE` LTE (RAT 14, CS HOME,
+  VOICE/SMS/VIDEO; RSRP -74/-92 dBm, level 4). Stable across 3 consecutive
+  clean reboots and an airplane-mode on/off toggle. `svc data enable` brought up `ccmni0`
+  (10.124.x.x/8) + default route + `Ufone.internet` + CELLULAR CONNECTED; then
+  restored `mobile_data=0`. Airplane toggle does not break registration.
+- **First hot-insert boot quirk:** immediately after inserting both SIMs while
+  running, phones stayed `POWER_OFF`, modem `AT+CFUN?=4`, RIL "all radio is
+  off", `SET_RADIO_CAPABILITY` looped (`RtcCapa ... radioLock: 1`); AT+CFUN=1
+  gave +CME ERROR:0. First reboot left Phone1 briefly up then POWER_OFF;
+  second clean reboot brought both up and stable since. No kernel/prop fix
+  needed; if swapping SIMs, normal reboot and verify both phones. Temporary
+  atcid prop/file/scripts cleaned (`persist.vendor.service.atci.autostart=0`).
+- **Still untested:** real calls, SMS send/receive, VoLTE/IMS (no IMS
+  registration, `is_vonr_enabled_*=false`); default voice SIM unset.
+  `CONFIG_MTK_MD1_SUPPORT=12` vs stock 9 still differs.
+- **Checkpoint created:** `backup/checkpoint-pixelos16-2-v113-20261231/`
+  (full raw boot-chain/NV partitions + sparse super/userdata + metadata +
+  MANIFEST; restore with `tools/restore-checkpoint.sh <dir>`; private/local,
+  never publish). PixelOS 16.2 Android 16 QSSI (`BP4A.251205.006`, SDK 36),
+  kernel v113 (#122), Magisk 31.1, density 272, all modules/apps/settings.
+  Details in `docs/checkpoint.md`; workspace inventory updated.
+- **Sources published in repo:** 4.19 kernel changes as verified 9-patch series
+  `patches/downstream-4.19/` (base LineageOS `lineage-24.0` commit
+  `9aa3fdfd82e9`, tree identical to `df0021441345` after `git am`), exact config
+  `configs/ke7-4.19-clang.config` (`sha256 eb526cb6…`), guide
+  `docs/ke7-4.19-source.md`, tools `tools/pack-boot-4.19.py`. Patches for
+  mainline 6.18 + U-Boot already in `patches/linux/`/`patches/u-boot/`.
+- **Docs updated:** journal §3.20 + §5 checklist, `docs/ke7-vsim.md` (resolved
+  via `ke7_novsim`, don't use `dsds`), `docs/sources.md`, `docs/index.md`,
+  `patches/README.md`, `docs/checkpoint.md`, `docs/workspace.md`.

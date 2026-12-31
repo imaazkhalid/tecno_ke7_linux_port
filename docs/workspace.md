@@ -13,10 +13,13 @@ layers:
   device-unique JSON state. Never publish these; several contain personal/device
   identifiers or copyright material.
 
-Current phone state (2026-12-29): Android 14 DerpFest QPR1 GSI on stock 4.14 kernel
-with Magisk 31.1 — checkpoint `backup/checkpoint-gsi-derpfest14-smooth-20261228/`.
-The mainline Arch/Phosh port is archived, not currently flashed. See `MEMORY.md` §1-21
-and `docs/checkpoint.md`.
+Current phone state (2026-12-31): **PixelOS 16.2** (Android 16 QSSI, SDK 36) on
+**4.19.325 v113** kernel with Magisk 31.1 and two working physical SIMs (Ufone
+slot 0, Zong slot 1) — checkpoint
+`backup/checkpoint-pixelos16-2-v113-20261231/`. The older Android 14 DerpFest
+checkpoint remains at `backup/checkpoint-gsi-derpfest14-smooth-20261228/`. The
+mainline Arch/Phosh port is archived, not currently flashed. See `MEMORY.md`
+§1-21 and `docs/checkpoint.md`.
 
 ---
 
@@ -31,8 +34,9 @@ and `docs/checkpoint.md`.
 | `docs/reference/` | Raw logs, legacy guides, `opencode-instructions.md` (canonical harness instruction sheet; `/home/mk/.config/opencode/instructions/tecno-ke7.md` is now a symlink to it) |
 | `patches/linux/` | Complete 11-patch raw series for the mainline 6.18 fork (base `mt6768-mainline/linux` `c75a6bdd2`); validated `git apply` clean against base |
 | `patches/u-boot/` | Complete 5-patch raw series for `mt6768-mainline/u-boot` base `0f587c97b`; validated vs base |
+| `patches/downstream-4.19/` | Complete 9-patch series for the Android 4.19.325 kernel (LineageOS `lineage-24.0` base `9aa3fdfd82e9`); `git am` verified tree-identical to `df0021441345`; guide `docs/ke7-4.19-source.md` |
 | `patches/README.md` | Base commits, apply/build commands, verification notes |
-| `configs/` | `linux-6.18-ke7.config` (live `.config`), `ke7_defconfig` (saved defconfig), `u-boot-ke7.config` — all synced 2026-12-29 |
+| `configs/` | `linux-6.18-ke7.config`, `ke7_defconfig`, `u-boot-ke7.config` (mainline, synced 2026-12-29); **`ke7-4.19-clang.config`** (exact live Android 4.19 v113 build config, 2026-12-31) |
 | `dts/` | Stock decompiled DT (`vendor-stock.dts`, `ke7_mt6768.dts`, `ke7_dtbo.dts`), mainline board DTS synced from live tree (`mainline-mt6768-tecno-ke7.dts`), small fragments |
 | `hardware/` | GPT table and clean hardware dumps |
 | `cellular-port/` | CCCI/CLDMA mainline 6.18 port (source tracked; ignored build `.o/.ko` leftovers remain) |
@@ -43,7 +47,7 @@ and `docs/checkpoint.md`.
 
 | Path | Size | What it is / rules |
 |---|---:|---|
-| `backup/` | ~29 GB | All restore sets (hardlink-deduped 2026-12-29, 1267.6 MiB reclaimed). **Do not move hard-coded directory names** (see §3) |
+| `backup/` | ~39 GB after 2026-12-31 checkpoint | All restore sets (hardlink-deduped 2026-12-29). **Do not move hard-coded directory names** (see §3); restore scripts now default to `checkpoint-pixelos16-2-v113-20261231` |
 | `roms/` (images) | ~10.3 GB | Local GSI images: DerpFest 14 `.img.xz`, PixelOS 17.0 A17 QPR2 (+GApps), PixelOS 16.2 A16 QPR2 fallback — all SHA-256 verified, with decompressed PixelOS `.img` present for offline flashing; Magisk `v31.1` APK, logs/screenshots |
 | `firmware/` | ~14 GB | `stock/` = unpacked V060 package + helpers; `stock_retail/` = full verified V478 factory set including factory zip, sparse `super.img` and `super.raw` (MD5 `70d553eb...`), `bin/` 15/15 manifest checked; `ota/` = V472→V478 OTA; `device_gpt_before_retail.txt` |
 | `flash_images/` | ~1.1 GB | Boot images: `boot_magisk31.img` (matching current phone), stock pieces, 4.19 v1-v46 iterations (referenced by docs/MEMORY), U-Boot test images |
@@ -52,8 +56,8 @@ and `docs/checkpoint.md`.
 | `vendor/` | ~278 MB | `TK_MD_BASIC_MOLY...` modem source (own git repo) |
 | `firmware_parts/`, `KE7-H693HJKM-Q-GL/`, `unpacked_twrp/` | ~46/25/25 MB | Hovatek pieces, TWRP/vbmeta archive, unpacked TWRP |
 | `linux/` | ~2.9 GB | Mainline 6.18 fork working tree (`6.18`, ahead of `origin/6.18` by 10 commits + working changes captured in `patches/linux/0011`) |
-| `out-4.19/`, `out-4.19-clang/` | ~3.3 + 2.6 GB | 4.19.325 build outputs and logs |
-| `downstream-src/` | ~1.8 GB | LineageOS `lineage-24.0` MT6768 kernel source, `ahead 1` + local scratch fixes for 4.19 bring-up |
+| `out-4.19/`, `out-4.19-clang/` | ~3.3 + 2.6 GB | 4.19.325 build outputs and logs; `out-4.19-clang/.config` copied to `configs/ke7-4.19-clang.config` |
+| `downstream-src/` | ~1.8 GB | LineageOS `lineage-24.0` MT6768 kernel source, `ahead 9`, clean; backing tree for the currently flashed 4.19 kernel; changes published in `patches/downstream-4.19/` |
 | `u-boot/` | ~463 MB | U-Boot fork working tree (`master`, ahead 4 commits + working changes captured in `patches/u-boot/0005`) |
 | `wifi-port/` | ~140 MB | Out-of-tree MT6631/CONNSYS gen4m port, not published (unstable) |
 | `mtkclient/` | ~99 MB | Local mtkclient clone with KE7 patches (`tools/mtkclient-patches/`), dirty working tree; own `.git` |
@@ -71,7 +75,7 @@ and `docs/checkpoint.md`.
 |---|---|---|---|
 | `linux/` | `github.com/mt6768-mainline/linux` | `6.18`, ahead 10, dirty (panel/touch/poweroff) | Base `c75a6bdd2`; local head `ffb1c4fa8`; full diff is `patches/linux/0011` |
 | `u-boot/` | `github.com/mt6768-mainline/u-boot` | `master`, ahead 4, dirty (board config/bootcmd) | Base `0f587c97b`; local head `35c51953b`; diff is `patches/u-boot/0005` |
-| `downstream-src/` | `github.com/LineageOS/android_kernel_xiaomi_mt6768` | `lineage-24.0`, ahead 1, dirty scratch | 4.19.325 kernel for the parked 4.19 port; build products in `out-4.19*` |
+| `downstream-src/` | `github.com/LineageOS/android_kernel_xiaomi_mt6768` | `lineage-24.0`, ahead 9, clean | Active 4.19.325 Android kernel; published as `patches/downstream-4.19/`; build products in `out-4.19*` |
 | `mtkclient/` | `github.com/bkerler/mtkclient` | `main`, dirty (KE7 BROM handshake patch etc.) | Changes summarized in `tools/mtkclient-patches/ke7-mtkclient-local.patch` |
 | `mt6768-mainline-notes/` | `github.com/hataketsu/mt6768-mainline-notes` | `master`, dirty (script tweak) | Reference only; upstream notes for same-family Redmi 9 |
 | `ke7_dump/` | `github.com/transsion-mt6768-devs/tecno_tecno-ke7_dump` | `main` (shallow), **clean** (fixed 2026-12-29) | Full checkout restored (6,196 files); `filter.lfs.*` disabled locally because git-lfs is unavailable |
@@ -84,7 +88,8 @@ and `docs/checkpoint.md`.
 
 | Backup | Size | What it is / restore path |
 |---|---:|---|
-| `checkpoint-gsi-derpfest14-smooth-20261228/` | 9.5 GB | **Canonical current working state** (Android 14 + Magisk + smooth/Wi-Fi/vibration/opaque-shade fixes). `MANIFEST.sha256` (68 files) verified; `tools/restore-checkpoint.sh`; `RESTORE.md`; `tools/brom-restore-checkpoint.py` (not device-tested) |
+| `checkpoint-pixelos16-2-v113-20261231/` | ~10 GB | **Canonical current working state** (PixelOS 16.2 Android 16 + 4.19.325 v113 + Magisk 31.1 + dual physical SIMs + all modules/apps/settings). `MANIFEST.sha256` verified; chunk streams CRC-verified; default for `tools/restore-checkpoint.sh` and `tools/brom-restore-checkpoint.py` (BROM script not device-tested). **Private: contains personal/SIM data — never publish** |
+| `checkpoint-gsi-derpfest14-smooth-20261228/` | 9.5 GB | Previous working state (Android 14 DerpFest 14 GSI on stock 4.14 + Magisk + smooth/Wi-Fi/vibration/opaque-shade fixes). `MANIFEST.sha256` (68 files) verified; restore explicitly via `tools/restore-checkpoint.sh backup/checkpoint-gsi-derpfest14-smooth-20261228`; `RESTORE.md` |
 | `android-all-20261031-1945/` | 1.8 GB | Full readable partition dump from 2026-10-31 (includes cache/esp, NV/calibration, vendor, boot0/1, GPT); README + manifest inside |
 | `android-full-20261031-132104/` | 14 GB | `super.img.zst` and `userdata.img.zst` stock Android 10 reference (decompressed super md5 `3ae24dec…` ≠ factory V478 `70d553eb…`; verify before using as factory stock) |
 | `arch_state_20261025/` | 3.6 GB | Mainline Linux/Arch port snapshot: raw partitions p1-p36/p40/p41/p42, boot0/1, GPT, `rootfs.tar.zst` (2.4 GB, Arch+Phosh), `esp.tar.zst`; restore helper `tools/restore_arch.sh` |
@@ -93,8 +98,10 @@ and `docs/checkpoint.md`.
 | `backup/*.bin` loose files | | Old small-partition dumps; duplicates across snapshots hardlinked (contents/manifests unchanged) |
 | `backup/legacy/` | small | Archived stale `.ai` rules and dead META desktop shortcuts (moved here 2026-12-29) |
 
-Scripts hard-code `checkpoint-gsi-derpfest14-smooth-20261228` and
-`arch_state_20261025`; keep those names. Do not commit `backup/` to git.
+Restore scripts default to `checkpoint-pixelos16-2-v113-20261231`; the older
+`checkpoint-gsi-derpfest14-smooth-20261228` and `arch_state_20261025` names must
+be kept (checkpoints are hard-coded fallbacks/references). Do not commit
+`backup/` to git.
 
 ---
 
@@ -162,9 +169,11 @@ Scripts hard-code `checkpoint-gsi-derpfest14-smooth-20261228` and
   marked historical; paths updated). Authoritative state is `MEMORY.md`,
   `docs/linux-bringup.md`, `docs/options-newer-android.md`.
 - **`docs/linux-bringup.md`** now notes the archived/not-flashed state; the phone
-  currently boots Android 14, not Arch.
-- **Full restore test still pending:** `restore-checkpoint.sh` partial tests only;
-  BROM fallback `py_compile` only (see `docs/checkpoint.md`).
+  currently boots Android 16 (PixelOS 16.2 on 4.19.325 v113), not Arch.
+- **Full restore test still pending:** `restore-checkpoint.sh` partial tests only
+  (the new PixelOS v113 checkpoint's chunk streams/manifest are verified; an
+  end-to-end `super` + `userdata` restore has not been run); BROM fallback
+  `py_compile` only (see `docs/checkpoint.md`).
 - **Desktop shortcuts** for the old `~/.wine-meta` META tool are dead and archived;
   `/etc/udev/rules.d/52-mtk.rules` is a reproducible system rule (from
   `tools/setup_rules.sh`), intentionally left in `/etc`.
@@ -185,11 +194,12 @@ git -C ke7_dump status --short              # clean after 2026-12-29 fix
 ./tools/verify_firmware.sh
 
 # checkpoint integrity
+(cd backup/checkpoint-pixelos16-2-v113-20261231 && sha256sum -c MANIFEST.sha256 | tail)
 (cd backup/checkpoint-gsi-derpfest14-smooth-20261228 && sha256sum -c MANIFEST.sha256 | tail)
 
-# phone (currently Android) sanity
+# phone (currently PixelOS 16.2 on 4.19.325 v113) sanity
 ./platform-tools/adb devices
-./platform-tools/adb shell 'su -c "cat /proc/sys/kernel/printk; cat /data/vendor/macwifi; getprop gsm.sim.state"'
+./platform-tools/adb shell 'su -c "cat /proc/sys/kernel/printk; cat /data/vendor/macwifi; getprop gsm.sim.state; getprop gsm.operator.alpha; uname -r"'
 
 # mainline patch series verification (fresh tree)
 # see patches/README.md; base commits are listed there

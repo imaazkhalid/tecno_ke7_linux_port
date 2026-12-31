@@ -89,7 +89,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("ckpt", nargs="?",
                     default=os.path.join(REPO, "backup",
-                                         "checkpoint-gsi-derpfest14-smooth-20261228"))
+                                         "checkpoint-pixelos16-2-v113-20261231"))
     ap.add_argument("--all-raw", action="store_true")
     ap.add_argument("--skip-raw", action="store_true")
     ap.add_argument("--skip-super", action="store_true")

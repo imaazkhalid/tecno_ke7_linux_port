@@ -1,7 +1,8 @@
-# Patches, configs and DTS for the mainline port
+# Patches, configs and DTS for the KE7 ports
 
-Everything needed to rebuild the mainline 6.18 kernel and U-Boot port for the KE7
-from the public `mt6768-mainline` forks, without shipping vendor firmware.
+Everything needed to rebuild the mainline 6.18 kernel/U-Boot port **and** the
+Android 4.19.325 downstream kernel (PixelOS 16.2) for the KE7 from public trees,
+without shipping vendor firmware.
 
 **Source-of-truth policy (updated 2026-12-29):** the working trees live in the
 local, gitignored `linux/`, `u-boot/` and `dts/` directories; this repo stores
@@ -19,10 +20,20 @@ apply-ready copies that were regenerated and verified against those trees.
 > base commits above, not to a fresh upstream tag. The former, incomplete
 > `kernel-patches/ke7-mainline/` directory was migrated here on 2026-12-29.
 
+## Android 4.19 downstream kernel series (PixelOS 16.2)
+
+The working Android 16 build uses the LineageOS 4.19.325 MT6768 kernel, kept as a
+9-patch series in `downstream-4.19/` (base `9aa3fdfd82e9`, branch
+`lineage-24.0`; patch-applied tree verified identical to local head
+`df0021441345`). The exact live config is
+`../configs/ke7-4.19-clang.config`; apply/build/pack steps and the LK 10 MB
+payload limit are in [`../docs/ke7-4.19-source.md`](../docs/ke7-4.19-source.md).
+
 ## Contents
 
 | Path | What it is |
 |---|---|
+| `downstream-4.19/0001-*.patch` … `0009-*.patch` | complete 4.19.325 Android kernel series: bring-up, camera, CPU DVFS, GED/touch boost, dual-channel OCP81375 flashlight |
 | `linux/0001-*.patch` … `0010-*.patch` | ten committed KE7/MT6768 patches on the fork (ADC/battery/PMIC/board DTS/SIM hot-plug) |
 | `linux/0011-ke7-drm-panel-touch-spi-and-poweroff.patch` | working-tree patch: NT36525B panel binding/driver + DT panel/mmc1 nodes, Novatek SPI touch fixes, MT6358 poweroff driver rework |
 | `u-boot/0001-*.patch` … `0004-*.patch` | committed U-Boot fork changes (serial_memlog, MT6768 board/DRAM/reserved-memory, KE7 EFI boot) |
