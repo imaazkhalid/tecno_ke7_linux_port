@@ -64,7 +64,12 @@ Contains the working phone state used daily:
 Measured size and chunk statistics (2026-12-31):
 
 ```
-<!--NEW_STATS-->
+Total directory: 13 GB (raw/ 1.8 GiB, chunks/ 10.4 GiB; 13,099,623,123 bytes)
+- chunks/super.chunks.gz: 2,761,063,653 bytes compressed (09:43:43)
+  total=5242880000 chunks=4871 nonzero_bytes=5107613696 nonzero_MiB=4871.0 crc_ok=True
+- chunks/userdata.chunks.gz: 8,430,338,046 bytes compressed (09:59:48)
+  total=55395188736 chunks=9703 nonzero_bytes=10174332928 nonzero_MiB=9703.0 crc_ok=True
+- MANIFEST.sha256: 68 entries (69 files including MANIFEST), `sha256sum -c` OK
 ```
 
 ## Older checkpoint — DerpFest 14 GSI (2026-12-28)

@@ -60,6 +60,8 @@ published as patch series + config; see §24.14–24.16 and
 
 | Path | Contents |
 |---|---|
+| `backup/checkpoint-pixelos16-2-v113-20261231/` | **current working state (13 GB)**: PixelOS 16.2 Android 16 + 4.19.325 v113 + Magisk 31.1 + dual physical SIMs; raw small partitions, sparse super/userdata chunks, metadata, MANIFEST (69 files) verified. Private/local — never publish. |
+| `backup/checkpoint-gsi-derpfest14-smooth-20261228/` | **older rollback (9.5 GB)**: Android 14 DerpFest + stock 4.14 + Magisk 31.1 + smooth/Wi-Fi/vibration fixes. |
 | `backup/arch_state_20261025/` | **the Linux port**: GPT, p1–p36/p40/p41/p42 raw, boot0/boot1, `rootfs.tar.zst` (2.4 GB → 673 packages, full Arch + Phosh + home), `esp.tar.zst` (50 MB) |
 | `backup/known-good-rooted-20261031-124522/` | rooted Android: boot/recovery/vbmeta*/misc/seccfg/boot_para/proinfo/NV/protect + SHA-256 |
 | `backup/android-full-20261031-132104/` | in progress: `super.img.zst`, `userdata.img.zst`, small partitions |

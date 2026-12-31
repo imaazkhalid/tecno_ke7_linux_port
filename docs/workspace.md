@@ -47,7 +47,7 @@ mainline Arch/Phosh port is archived, not currently flashed. See `MEMORY.md`
 
 | Path | Size | What it is / rules |
 |---|---:|---|
-| `backup/` | ~39 GB after 2026-12-31 checkpoint | All restore sets (hardlink-deduped 2026-12-29). **Do not move hard-coded directory names** (see §3); restore scripts now default to `checkpoint-pixelos16-2-v113-20261231` |
+| `backup/` | ~41 GB after 2026-12-31 checkpoint | All restore sets (hardlink-deduped 2026-12-29). **Do not move hard-coded directory names** (see §3); restore scripts now default to `checkpoint-pixelos16-2-v113-20261231` |
 | `roms/` (images) | ~10.3 GB | Local GSI images: DerpFest 14 `.img.xz`, PixelOS 17.0 A17 QPR2 (+GApps), PixelOS 16.2 A16 QPR2 fallback — all SHA-256 verified, with decompressed PixelOS `.img` present for offline flashing; Magisk `v31.1` APK, logs/screenshots |
 | `firmware/` | ~14 GB | `stock/` = unpacked V060 package + helpers; `stock_retail/` = full verified V478 factory set including factory zip, sparse `super.img` and `super.raw` (MD5 `70d553eb...`), `bin/` 15/15 manifest checked; `ota/` = V472→V478 OTA; `device_gpt_before_retail.txt` |
 | `flash_images/` | ~1.1 GB | Boot images: `boot_magisk31.img` (matching current phone), stock pieces, 4.19 v1-v46 iterations (referenced by docs/MEMORY), U-Boot test images |
@@ -88,7 +88,7 @@ mainline Arch/Phosh port is archived, not currently flashed. See `MEMORY.md`
 
 | Backup | Size | What it is / restore path |
 |---|---:|---|
-| `checkpoint-pixelos16-2-v113-20261231/` | ~10 GB | **Canonical current working state** (PixelOS 16.2 Android 16 + 4.19.325 v113 + Magisk 31.1 + dual physical SIMs + all modules/apps/settings). `MANIFEST.sha256` verified; chunk streams CRC-verified; default for `tools/restore-checkpoint.sh` and `tools/brom-restore-checkpoint.py` (BROM script not device-tested). **Private: contains personal/SIM data — never publish** |
+| `checkpoint-pixelos16-2-v113-20261231/` | 13 GB | **Canonical current working state** (PixelOS 16.2 Android 16 + 4.19.325 v113 + Magisk 31.1 + dual physical SIMs + all modules/apps/settings). `MANIFEST.sha256` (68 entries / 69 files incl. manifest) verified; super 4871 chunks / userdata 9703 chunks CRC-verified; default for `tools/restore-checkpoint.sh` and `tools/brom-restore-checkpoint.py` (BROM script not device-tested). **Private: contains personal/SIM data — never publish** |
 | `checkpoint-gsi-derpfest14-smooth-20261228/` | 9.5 GB | Previous working state (Android 14 DerpFest 14 GSI on stock 4.14 + Magisk + smooth/Wi-Fi/vibration/opaque-shade fixes). `MANIFEST.sha256` (68 files) verified; restore explicitly via `tools/restore-checkpoint.sh backup/checkpoint-gsi-derpfest14-smooth-20261228`; `RESTORE.md` |
 | `android-all-20261031-1945/` | 1.8 GB | Full readable partition dump from 2026-10-31 (includes cache/esp, NV/calibration, vendor, boot0/1, GPT); README + manifest inside |
 | `android-full-20261031-132104/` | 14 GB | `super.img.zst` and `userdata.img.zst` stock Android 10 reference (decompressed super md5 `3ae24dec…` ≠ factory V478 `70d553eb…`; verify before using as factory stock) |
